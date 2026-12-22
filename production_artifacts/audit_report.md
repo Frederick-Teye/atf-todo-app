@@ -1,7 +1,7 @@
 # Security & QA Audit Report — Django SQLite To-Do App
 
 **Auditor:** Security & QA Auditor (`qa_auditor`)  
-**Scope:** `app_build/` re-verified against `production_artifacts/spec.md` at commit `fd29b2c` (initial audit at `3663801`, re-verified after custom `AbstractUser` model migration & `release_ops` config updates)  
+**Scope:** `app_build/` re-verified against `production_artifacts/spec.md` and `production_artifacts/accounts_app_design.md` (after extracting custom `AbstractUser` & auth into `app_build/accounts/`)  
 **Date:** 2026-12-22  
 **Overall Verdict:** **PASS — 0 Critical, 0 High, 0 Medium blockers** (cleared for release)
 
@@ -17,7 +17,7 @@
 | **Low** | 1 | No (optional post-MVP mobile/touch polish) |
 | **Informational** | 3 | No |
 
-All mandatory security, data-integrity, custom-user wiring, and functional controls specified in `production_artifacts/spec.md` were re-verified after commit `fd29b2c` via static code inspection, `makemigrations --check --dry-run`, Django `check --deploy`, fail-closed configuration testing, and the 16-test automated suite (`manage.py test todos -v 2`, 16/16 passing).
+All mandatory security, data-integrity, dedicated `accounts` app separation-of-concerns, and functional controls specified in `production_artifacts/spec.md` and `production_artifacts/accounts_app_design.md` were verified via static code inspection, `makemigrations --check --dry-run`, Django `check --deploy`, fail-closed configuration testing, Git migration tracking verification, and the 19-test automated suite (`manage.py test accounts todos -v 2`, 19/19 passing).
 
 ---
 
@@ -69,7 +69,7 @@ All mandatory security, data-integrity, custom-user wiring, and functional contr
 - Confirmed fail-closed startup: running with `DJANGO_DEBUG=False` and no `DJANGO_SECRET_KEY` raises `django.core.exceptions.ImproperlyConfigured`.
 - `SESSION_COOKIE_HTTPONLY = True`, `X_FRAME_OPTIONS = "DENY"`, `SECURE_CONTENT_TYPE_NOSNIFF = True`, and `SESSION_COOKIE_SECURE` / `CSRF_COOKIE_SECURE` default to `True` when `DEBUG=False` (non-test).
 - Confirmed `.gitignore` excludes `.env`, `*.sqlite3`, `staticfiles/`, `.venv/`, and `.agents`.
-- Confirmed `signup.html` and `SignUpForm` clearly label the username input as `Username` (`<label for="id_username" class="form-label">Username</label>`).
+- Confirmed `app_build/templates/accounts/signup.html` and `accounts.forms.SignUpForm` clearly label the username input as `Username` (`<label for="id_username" class="form-label">Username</label>`).
 
 ### 2.7 Responsiveness & Accessibility — PASS (with minor polish notes)
 - Bootstrap 5.3.3 CDN CSS & JS bundle loaded with SRI integrity attributes; responsive `navbar-expand-md` with `aria-label="Toggle navigation"` and `container` layout.
@@ -77,13 +77,14 @@ All mandatory security, data-integrity, custom-user wiring, and functional contr
 - Icon/action buttons include descriptive `aria-label` values (e.g., `Mark '<title>' as complete/incomplete`, `Edit '<title>'`, `Delete '<title>'`), completion buttons expose `aria-pressed`, alerts use `role="alert"`, and reorder announcements use `aria-live="polite"`.
 - Bootstrap modals define `aria-labelledby` and `aria-hidden="true"`.
 
-### 2.8 Custom `AbstractUser` Model, Forms, Admin & Migrations (`fd29b2c`) — PASS
-- **Model & Setting:** `app_build/todos/models.py` defines `User(AbstractUser)` and `app_build/config/settings.py` sets `AUTH_USER_MODEL = "todos.User"`. `TodoList.owner` references `settings.AUTH_USER_MODEL`; zero hardcoded `django.contrib.auth.models.User` references exist in `app_build/`.
-- **Forms & Admin Wiring:** Verified programmatically at runtime (`CUSTOM_USER_WIRING_OK`):
-  - `get_user_model()` resolves to `todos.models.User`.
-  - `SignUpForm._meta.model` is `todos.models.User` with `fields = ("username",)` and explicit `Username` label.
-  - `admin.site._registry[User]` is `CustomUserAdmin` (`UserAdmin` subclass), with both `CustomUserAdmin.add_form._meta.model` and `CustomUserAdmin.form._meta.model` bound to `todos.models.User`.
-- **Migrations:** `app_build/todos/migrations/0001_initial.py` cleanly creates `User`, `TodoList`, and `TodoItem` (applying `todos.0001_initial` before `admin.0001_initial`), and `manage.py makemigrations --check --dry-run` reports `No changes detected`.
+### 2.8 Dedicated `accounts` App, Custom `AbstractUser`, Forms, Admin & Migrations — PASS
+- **Separation of Concerns & Dependency Boundaries:**
+  - `app_build/accounts/` owns `User(AbstractUser)`, `SignUpForm`, `LoginForm`, `signup_view`, `CustomLoginView`, `CustomLogoutView`, `CustomUserAdmin`, `/accounts/*` URLs, `templates/accounts/*`, and `accounts/tests.py` with **zero imports from `todos`**.
+  - `app_build/todos/` owns strictly `TodoList`, `TodoItem`, list/item/reorder views, `/` & `/lists/*` URLs, `templates/todos/*`, and `static/todos/*` with **zero imports from `accounts`** (referencing only `settings.AUTH_USER_MODEL` and `get_user_model()`).
+  - Shared `BootstrapFormMixin` lives in `app_build/config/forms.py` so neither app duplicates form-styling logic or imports from the other.
+- **Model, Setting & Mass-Assignment Safety:** `AUTH_USER_MODEL = "accounts.User"` in `app_build/config/settings.py`; `SignUpForm.Meta.fields = ("username",)` prevents mass-assigning `is_staff`/`is_superuser`/`is_active`; zero hardcoded `django.contrib.auth.models.User` references exist in `app_build/`.
+- **Runtime Wiring Verified (`ACCOUNTS_WIRING_OK`):** `get_user_model()`, `SignUpForm._meta.model`, `admin.site._registry[User]` (`CustomUserAdmin`), `CustomUserAdmin.add_form._meta.model`, and `CustomUserAdmin.form._meta.model` all resolve to `accounts.models.User`.
+- **Migrations & Git Tracking:** `migrations/` removed from `.gitignore` so both `app_build/accounts/migrations/0001_initial.py` and `app_build/todos/migrations/0001_initial.py` (plus `__init__.py` files) are tracked in Git for reproducible fresh-clone / PythonAnywhere deployments; `manage.py makemigrations --check --dry-run` reports `No changes detected`.
 
 ---
 
@@ -101,8 +102,8 @@ All mandatory security, data-integrity, custom-user wiring, and functional contr
 - **Risk & Rationale:** Low / UX enhancement. Matches the approved MVP scope (keyboard/touch Move Up & Down buttons are explicitly listed as post-MVP Stretch Feature #1 in `production_artifacts/spec.md`).
 - **Recommended Action (Optional Post-MVP):** Add `flex-wrap flex-sm-nowrap` to `.todo-item` rows for extra-small viewports, and implement Stretch Feature #1 (Move Up / Move Down buttons calling `/lists/<id>/reorder/`) if touch/keyboard reordering is prioritized.
 
-### [INFO-1] `|safe` Filter on Form Help Text in `signup.html`
-- **Location:** `app_build/templates/registration/signup.html` (lines 29, 42, 55)
+### [INFO-1] `|safe` Filter on Form Help Text in `accounts/signup.html`
+- **Location:** `app_build/templates/accounts/signup.html` (lines 29, 42, 55)
 - **Observation:** `form.username.help_text|safe`, `form.password1.help_text|safe`, and `form.password2.help_text|safe` render static Django `UserCreationForm` guidance HTML. No user input enters `help_text`, so there is no XSS vulnerability.
 - **Recommendation:** Keep `|safe` restricted solely to static Django validator help text and never use it on user-supplied values.
 
@@ -123,8 +124,8 @@ All mandatory security, data-integrity, custom-user wiring, and functional contr
 DJANGO_DEBUG=True .venv/bin/python app_build/manage.py makemigrations --check --dry-run
 DJANGO_DEBUG=True .venv/bin/python app_build/manage.py check
 
-# 2. Run full automated unit & integration test suite (16 tests)
-.venv/bin/python app_build/manage.py test todos -v 2
+# 2. Run full automated unit & integration test suite (19 tests: 7 accounts + 12 todos)
+.venv/bin/python app_build/manage.py test accounts todos -v 2
 
 # 3. Verify production deployment checks with HTTPS/HSTS env vars (0 warnings)
 DJANGO_DEBUG=False \
@@ -145,11 +146,12 @@ grep -rnE "contrib\.auth\.models\.User|from django\.contrib\.auth\.models import
   app_build/ --exclude-dir=__pycache__ --exclude-dir=migrations
 ```
 
-### Observed Results (Post-`fd29b2c`)
+### Observed Results (Post-`accounts` App Refactor & Fixes)
 - `manage.py makemigrations --check --dry-run`: **No changes detected**.
+- `git ls-files "*migrations*"`: tracks both `app_build/accounts/migrations/{__init__.py,0001_initial.py}` and `app_build/todos/migrations/{__init__.py,0001_initial.py}`.
 - `manage.py check`: **System check identified no issues (0 silenced)**.
-- Custom User wiring check: **`CUSTOM_USER_WIRING_OK`** (`get_user_model()`, `SignUpForm`, `CustomUserAdmin`, `add_form`, and `form` all bound to `todos.models.User`).
-- `manage.py test todos -v 2`: **Ran 16 tests — OK** (includes `test_custom_user_model_is_configured` plus full auth, explicit `401` JSON reorder, `Username` signup label, `POST`-only logout, cross-user & cross-list `404` IDOR isolation, explicit `POST` list-delete confirmation, SQL open-item counts, toggle preserving `position`, atomic reorder preserving `is_done`, bad/duplicate/cross-list reorder rejection, and enforced CSRF verification).
+- Custom User wiring check: **`ACCOUNTS_WIRING_OK`** (`get_user_model()`, `SignUpForm`, `CustomUserAdmin`, `add_form`, and `form` all bound to `accounts.models.User`).
+- `manage.py test accounts todos -v 2`: **Ran 19 tests — OK** (7 in `accounts.tests` covering custom user model config, `Username` label, session persistence, duplicate username rejection, authenticated signup redirect, invalid login, `POST`-only logout, and enforced CSRF on signup/logout; 12 in `todos.tests` covering auth gates + explicit `401` JSON reorder, cross-user & cross-list `404` IDOR isolation, explicit `POST` list-delete confirmation, SQL open-item counts, toggle preserving `position`, atomic reorder preserving `is_done`, bad/duplicate/cross-list reorder rejection, and enforced CSRF on reorder).
 - `manage.py check --deploy` (with HTTPS/HSTS env vars): **System check identified no issues (0 silenced)**.
 - Fail-closed `DJANGO_SECRET_KEY` check: raised `ImproperlyConfigured` as specified.
 
@@ -157,4 +159,4 @@ grep -rnE "contrib\.auth\.models\.User|from django\.contrib\.auth\.models import
 
 ## 5. Rework Items for `django_builder`
 
-**None required for release.** Zero Critical, High, or Medium findings were identified after commit `fd29b2c`. The codebase is cleared for release.
+**None required for release.** Zero Critical, High, or Medium findings remain after tracking `accounts/migrations/`, deduplicating `BootstrapFormMixin` in `config/forms.py`, syncing `spec.md`, and expanding `accounts/tests.py` to 7 tests (19 total). The codebase is cleared for release.

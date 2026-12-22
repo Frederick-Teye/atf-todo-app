@@ -32,14 +32,24 @@ atf-todo-app/
 ├── README.md                       # Finalized by release_ops
 ├── production_artifacts/
 │   ├── spec.md                     # This specification (spec_lead)
+│   ├── accounts_app_design.md      # Dedicated accounts app refactor design (spec_lead)
 │   └── audit_report.md             # Security & QA audit report (qa_auditor)
 └── app_build/                      # All runnable Django code (django_builder)
     ├── manage.py
-    ├── config/                     # Django project settings, urls, wsgi
+    ├── config/                     # Django project settings, shared form mixin, urls, wsgi
     │   ├── settings.py
+    │   ├── forms.py
     │   ├── urls.py
     │   └── wsgi.py
-    ├── todos/                      # Core application
+    ├── accounts/                   # Identity & authentication app (AUTH_USER_MODEL = "accounts.User")
+    │   ├── models.py
+    │   ├── forms.py
+    │   ├── views.py
+    │   ├── urls.py
+    │   ├── admin.py
+    │   ├── tests.py
+    │   └── migrations/
+    ├── todos/                      # Core to-do domain application
     │   ├── models.py
     │   ├── forms.py
     │   ├── views.py
@@ -49,7 +59,7 @@ atf-todo-app/
     │   └── migrations/
     ├── templates/
     │   ├── base.html
-    │   ├── registration/
+    │   ├── accounts/
     │   │   ├── login.html
     │   │   └── signup.html
     │   └── todos/
@@ -68,7 +78,7 @@ atf-todo-app/
 
 ## 2. Authentication & Session Flow
 
-Uses standard `django.contrib.auth` (`User` model, `LoginView`, `LogoutView`, `UserCreationForm`, `@login_required`).
+Uses `accounts.User(AbstractUser)` (`AUTH_USER_MODEL = "accounts.User"`) with standard `django.contrib.auth` (`LoginView`, `LogoutView`, `UserCreationForm`, `@login_required`).
 
 | Capability | Behavior & Rules |
 | --- | --- |
@@ -83,7 +93,7 @@ Uses standard `django.contrib.auth` (`User` model, `LoginView`, `LogoutView`, `U
 
 ## 3. Database Schema & Models
 
-All models live in `app_build/todos/models.py` backed by SQLite (`SQLITE_PATH` env var, falling back to `BASE_DIR / "db.sqlite3"`).
+Custom `User(AbstractUser)` lives in `app_build/accounts/models.py` (`AUTH_USER_MODEL = "accounts.User"`), and to-do domain models live in `app_build/todos/models.py`, backed by SQLite (`SQLITE_PATH` env var, falling back to `BASE_DIR / "db.sqlite3"`).
 
 ### 3.1 `TodoList`
 | Field | Type & Constraints | Notes |
@@ -285,7 +295,7 @@ To prevent accidental deletion of a list and all its items:
 
 ## 10. Acceptance Checklist & Automated Test Matrix
 
-`django_builder` should cover these cases in `app_build/todos/tests.py`, and `qa_auditor` will verify all of them before sign-off.
+`django_builder` should cover these cases in `app_build/accounts/tests.py` and `app_build/todos/tests.py`, and `qa_auditor` will verify all of them before sign-off.
 
 ### A. Authentication & Sessions
 - [ ] Unauthenticated `GET /` and `GET /lists/<id>/` redirect (`302`) to `/accounts/login/?next=...`.
