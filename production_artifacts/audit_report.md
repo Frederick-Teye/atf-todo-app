@@ -1,7 +1,7 @@
 # Security & QA Audit Report — Django SQLite To-Do App
 
 **Auditor:** Security & QA Auditor (`qa_auditor`)  
-**Scope:** `app_build/` re-verified against `production_artifacts/spec.md` and `production_artifacts/accounts_app_design.md` (after extracting custom `AbstractUser` & auth into `app_build/accounts/`)  
+**Scope:** `app_build/` re-verified against `production_artifacts/spec.md`, `production_artifacts/accounts_app_design.md`, `production_artifacts/sanitization_and_http_standards.md`, `production_artifacts/mobile_reorder_design.md`, and `production_artifacts/v2_features_plan.md`  
 **Date:** 2026-12-22  
 **Overall Verdict:** **PASS — 0 Critical, 0 High, 0 Medium blockers** (cleared for release)
 
@@ -14,10 +14,10 @@
 | **Critical** | 0 | No |
 | **High** | 0 | No |
 | **Medium** | 0 | No |
-| **Low** | 1 | No (optional post-MVP mobile/touch polish) |
+| **Low** | 0 | No |
 | **Informational** | 3 | No |
 
-All mandatory security, data-integrity, dedicated `accounts` app separation-of-concerns, and functional controls specified in `production_artifacts/spec.md` and `production_artifacts/accounts_app_design.md` were verified via static code inspection, `makemigrations --check --dry-run`, Django `check --deploy`, fail-closed configuration testing, Git migration tracking verification, and the 19-test automated suite (`manage.py test accounts todos -v 2`, 19/19 passing).
+All mandatory security, data-integrity, dedicated `accounts` app separation-of-concerns, `nh3` plain-text sanitization, HTTP `DELETE`, unified desktop/phone/keyboard reordering, dark mode, due dates, filtering, clear completed, and multi-user list-sharing controls were verified via static code inspection, `node --check`, `makemigrations --check --dry-run`, Django `check --deploy`, WhiteNoise `collectstatic`, and the 37-test automated suite (`manage.py test accounts todos`, 37/37 passing).
 
 ---
 
@@ -84,7 +84,14 @@ All mandatory security, data-integrity, dedicated `accounts` app separation-of-c
   - Shared `BootstrapFormMixin` lives in `app_build/config/forms.py` so neither app duplicates form-styling logic or imports from the other.
 - **Model, Setting & Mass-Assignment Safety:** `AUTH_USER_MODEL = "accounts.User"` in `app_build/config/settings.py`; `SignUpForm.Meta.fields = ("username",)` prevents mass-assigning `is_staff`/`is_superuser`/`is_active`; zero hardcoded `django.contrib.auth.models.User` references exist in `app_build/`.
 - **Runtime Wiring Verified (`ACCOUNTS_WIRING_OK`):** `get_user_model()`, `SignUpForm._meta.model`, `admin.site._registry[User]` (`CustomUserAdmin`), `CustomUserAdmin.add_form._meta.model`, and `CustomUserAdmin.form._meta.model` all resolve to `accounts.models.User`.
-- **Migrations & Git Tracking:** `migrations/` removed from `.gitignore` so both `app_build/accounts/migrations/0001_initial.py` and `app_build/todos/migrations/0001_initial.py` (plus `__init__.py` files) are tracked in Git for reproducible fresh-clone / PythonAnywhere deployments; `manage.py makemigrations --check --dry-run` reports `No changes detected`.
+- **Migrations & Git Tracking:** `migrations/` removed from `.gitignore` so both `app_build/accounts/migrations/0001_initial.py` and `app_build/todos/migrations/{0001_initial,0002_todoitem_due_date_and_more,0003_todolistshare}.py` (plus `__init__.py` files) are tracked in Git for reproducible fresh-clone / PythonAnywhere deployments; `manage.py makemigrations --check --dry-run` reports `No changes detected`.
+
+### 2.9 v2 Features Verification (`v2_features_plan.md`) — PASS
+- **Due Dates & Overdue Highlighting:** `TodoItem.due_date` (`DateField`, indexed) with `is_overdue` / `is_due_today` helpers; completed tasks are never marked overdue; invalid dates rejected (`400`); overdue badge uses explicit text (`Overdue`) plus `.todo-item-overdue` tint; `item_toggle` JSON returns `is_overdue` / `is_due_today` for live DOM sync.
+- **Status Filtering & Clear Completed:** `GET /lists/<pk>/?filter=all|open|done` safely defaults unknown values to `"all"`, disables reordering (`data-reorder-enabled="false"`) when filtered, and updates counts live; `POST /lists/<pk>/clear-completed/` requires edit permission + CSRF + confirmation modal, rejects `GET` (`405`), deletes only `is_done=True` items, and compacts remaining positions inside `transaction.atomic()`.
+- **List Sharing & Permission Matrix:** `TodoListShare(todo_list, user, permission="edit"|"view")` enforces `UniqueConstraint(todo_list, user)`; centralized `_resolve_list_access()` / `_require_list_access()` ensure unrelated users always get `404`, `view` collaborators get `403` on all mutations, `edit` collaborators get `403` on owner-only actions (`list_edit`, `list_delete`, `list_share`, `list_share_revoke`), and `Count(..., distinct=True)` prevents join count inflation across multiple shares.
+- **Keyboard Accessibility & Screen-Reader Labels:** Skip link (`#main-content`), `:focus-visible` outlines, semantic landmarks, `aria-label`/`aria-pressed` states, live regions (`role="alert"`, `role="status"`/`aria-live="polite"`), and keyboard reordering (`Alt+ArrowUp`/`Alt+ArrowDown` and `Space` grab → arrows → `Space`/`Enter` drop / `Escape` cancel) with zero visual up/down button clutter.
+- **Dark Mode:** Bootstrap 5.3 `data-bs-theme` initialized synchronously in `<head>` (zero FOUC), persisted in `localStorage` with `prefers-color-scheme` fallback, navbar `#theme-toggle` with `aria-pressed` + live announcement, and zero hardcoded `bg-white` / `link-dark` regressions.
 
 ---
 
@@ -94,13 +101,8 @@ All mandatory security, data-integrity, dedicated `accounts` app separation-of-c
 - **Status:** **Resolved in `63f7271` (`release_ops`).**
 - **Verification:** `app_build/config/settings.py` now sets `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` when `not DEBUG and not TESTING` and supports env-driven `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SECURE_HSTS_SECONDS`, and `DJANGO_SECURE_HSTS_PRELOAD`. `README.md` documents enabling **Force HTTPS** on PythonAnywhere's Web tab. Re-running `manage.py check --deploy` with those env vars enabled produces **0 issues (0 warnings)**.
 
-### [LOW-2] Narrow-Mobile Row Density & Touch Drag-and-Drop Ergonomics
-- **Location:** `app_build/templates/todos/list_detail.html` (lines 77–139), `app_build/static/todos/dnd.js`
-- **Observation:**
-  1. Each task row uses a single horizontal flex line (`d-flex align-items-center justify-content-between gap-2`) with non-shrinking `Edit` and `Delete` buttons on the right. Although `min-w-0` and `text-break` prevent horizontal overflow, very long task titles on `320px–375px` mobile screens wrap into narrow columns next to the action buttons.
-  2. Native HTML5 Drag-and-Drop (`draggable="true"`) is not uniformly supported on mobile touch browsers (iOS Safari / Android Chrome).
-- **Risk & Rationale:** Low / UX enhancement. Matches the approved MVP scope (keyboard/touch Move Up & Down buttons are explicitly listed as post-MVP Stretch Feature #1 in `production_artifacts/spec.md`).
-- **Recommended Action (Optional Post-MVP):** Add `flex-wrap flex-sm-nowrap` to `.todo-item` rows for extra-small viewports, and implement Stretch Feature #1 (Move Up / Move Down buttons calling `/lists/<id>/reorder/`) if touch/keyboard reordering is prioritized.
+### [RESOLVED / LOW-2] Narrow-Mobile Row Density & Touch/Keyboard Reordering
+- **Status:** **Resolved.** `list_detail.html` now uses `flex-wrap flex-sm-nowrap` for clean narrow-mobile wrapping, and `dnd.js` uses a unified Pointer + Touch (`{ passive: false }`) + Keyboard (`Alt+Arrow`, `Space` grab/drop) reordering engine with zero extra visual button clutter.
 
 ### [INFO-1] `|safe` Filter on Form Help Text in `accounts/signup.html`
 - **Location:** `app_build/templates/accounts/signup.html` (lines 29, 42, 55)
@@ -146,17 +148,16 @@ grep -rnE "contrib\.auth\.models\.User|from django\.contrib\.auth\.models import
   app_build/ --exclude-dir=__pycache__ --exclude-dir=migrations
 ```
 
-### Observed Results (Post-`accounts` App Refactor & Fixes)
+### Observed Results (Post-v2 Implementation & QA Audit)
+- `node --check app_build/static/todos/{dnd,theme}.js`: **`ALL_JS_OK`**.
+- Security static scan (`csrf_exempt`, `innerHTML`, `outerHTML`, `mark_safe`, `contrib.auth.models.User`): **`SECURITY_SCAN_CLEAN`**.
 - `manage.py makemigrations --check --dry-run`: **No changes detected**.
-- `git ls-files "*migrations*"`: tracks both `app_build/accounts/migrations/{__init__.py,0001_initial.py}` and `app_build/todos/migrations/{__init__.py,0001_initial.py}`.
-- `manage.py check`: **System check identified no issues (0 silenced)**.
-- Custom User wiring check: **`ACCOUNTS_WIRING_OK`** (`get_user_model()`, `SignUpForm`, `CustomUserAdmin`, `add_form`, and `form` all bound to `accounts.models.User`).
-- `manage.py test accounts todos -v 2`: **Ran 19 tests — OK** (7 in `accounts.tests` covering custom user model config, `Username` label, session persistence, duplicate username rejection, authenticated signup redirect, invalid login, `POST`-only logout, and enforced CSRF on signup/logout; 12 in `todos.tests` covering auth gates + explicit `401` JSON reorder, cross-user & cross-list `404` IDOR isolation, explicit `POST` list-delete confirmation, SQL open-item counts, toggle preserving `position`, atomic reorder preserving `is_done`, bad/duplicate/cross-list reorder rejection, and enforced CSRF on reorder).
-- `manage.py check --deploy` (with HTTPS/HSTS env vars): **System check identified no issues (0 silenced)**.
-- Fail-closed `DJANGO_SECRET_KEY` check: raised `ImproperlyConfigured` as specified.
+- `manage.py check` & `manage.py check --deploy` (with HTTPS/HSTS env vars): **0 issues (0 silenced)**.
+- `manage.py collectstatic --noinput`: **130 static files copied, 390 post-processed**.
+- `manage.py test accounts todos`: **Ran 37 tests — OK** (7 in `accounts.tests` + 30 in `todos.tests` covering auth gates, IDOR isolation, list/item CRUD, drag-and-drop reorder, `nh3` sanitization, HTTP `DELETE`, due dates & overdue highlighting, status filters & clear completed, list sharing & permission matrix, dark mode, and keyboard/ARIA accessibility).
 
 ---
 
 ## 5. Rework Items for `django_builder`
 
-**None required for release.** Zero Critical, High, or Medium findings remain after tracking `accounts/migrations/`, deduplicating `BootstrapFormMixin` in `config/forms.py`, syncing `spec.md`, and expanding `accounts/tests.py` to 7 tests (19 total). The codebase is cleared for release.
+**None required for release.** Zero Critical, High, Medium, or Low findings remain. The codebase is cleared for release.
