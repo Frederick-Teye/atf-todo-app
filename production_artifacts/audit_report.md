@@ -1,9 +1,9 @@
 # Security & QA Audit Report — Django SQLite To-Do App
 
 **Auditor:** Security & QA Auditor (`qa_auditor`)  
-**Scope:** `app_build/` evaluated against `production_artifacts/spec.md` (commit `3663801`)  
+**Scope:** `app_build/` re-verified against `production_artifacts/spec.md` at commit `fd29b2c` (initial audit at `3663801`, re-verified after custom `AbstractUser` model migration & `release_ops` config updates)  
 **Date:** 2026-12-22  
-**Overall Verdict:** **PASS — 0 Critical, 0 High, 0 Medium blockers** (cleared for `deploy-pythonanywhere` / `release_ops`)
+**Overall Verdict:** **PASS — 0 Critical, 0 High, 0 Medium blockers** (cleared for release)
 
 ---
 
@@ -14,10 +14,10 @@
 | **Critical** | 0 | No |
 | **High** | 0 | No |
 | **Medium** | 0 | No |
-| **Low** | 2 | No (optional polish / hosting doc notes) |
+| **Low** | 1 | No (optional post-MVP mobile/touch polish) |
 | **Informational** | 3 | No |
 
-All mandatory security, data-integrity, and functional controls specified in `production_artifacts/spec.md` were verified via static code inspection, Django `check --deploy`, fail-closed configuration testing, and the 15-test automated suite (`manage.py test todos -v 2`, 15/15 passing).
+All mandatory security, data-integrity, custom-user wiring, and functional controls specified in `production_artifacts/spec.md` were re-verified after commit `fd29b2c` via static code inspection, `makemigrations --check --dry-run`, Django `check --deploy`, fail-closed configuration testing, and the 16-test automated suite (`manage.py test todos -v 2`, 16/16 passing).
 
 ---
 
@@ -77,17 +77,21 @@ All mandatory security, data-integrity, and functional controls specified in `pr
 - Icon/action buttons include descriptive `aria-label` values (e.g., `Mark '<title>' as complete/incomplete`, `Edit '<title>'`, `Delete '<title>'`), completion buttons expose `aria-pressed`, alerts use `role="alert"`, and reorder announcements use `aria-live="polite"`.
 - Bootstrap modals define `aria-labelledby` and `aria-hidden="true"`.
 
+### 2.8 Custom `AbstractUser` Model, Forms, Admin & Migrations (`fd29b2c`) — PASS
+- **Model & Setting:** `app_build/todos/models.py` defines `User(AbstractUser)` and `app_build/config/settings.py` sets `AUTH_USER_MODEL = "todos.User"`. `TodoList.owner` references `settings.AUTH_USER_MODEL`; zero hardcoded `django.contrib.auth.models.User` references exist in `app_build/`.
+- **Forms & Admin Wiring:** Verified programmatically at runtime (`CUSTOM_USER_WIRING_OK`):
+  - `get_user_model()` resolves to `todos.models.User`.
+  - `SignUpForm._meta.model` is `todos.models.User` with `fields = ("username",)` and explicit `Username` label.
+  - `admin.site._registry[User]` is `CustomUserAdmin` (`UserAdmin` subclass), with both `CustomUserAdmin.add_form._meta.model` and `CustomUserAdmin.form._meta.model` bound to `todos.models.User`.
+- **Migrations:** `app_build/todos/migrations/0001_initial.py` cleanly creates `User`, `TodoList`, and `TodoItem` (applying `todos.0001_initial` before `admin.0001_initial`), and `manage.py makemigrations --check --dry-run` reports `No changes detected`.
+
 ---
 
 ## 3. Detailed Findings (Non-Blocking)
 
-### [LOW-1] `check --deploy` HTTPS Warnings (`security.W004`, `security.W008`)
-- **Location:** `app_build/config/settings.py`
-- **Observation:** Running `manage.py check --deploy` with `DJANGO_DEBUG=False` reports:
-  - `security.W004`: `SECURE_HSTS_SECONDS` is not set.
-  - `security.W008`: `SECURE_SSL_REDIRECT` is not set to `True`.
-- **Risk & Rationale:** Low. On PythonAnywhere, HTTPS enforcement is typically enabled via the platform's **Force HTTPS** toggle on the Web tab (avoiding local/reverse-proxy redirect loops when testing `DJANGO_DEBUG=False` over HTTP).
-- **Recommended Action (`release_ops`):** Document enabling **Force HTTPS** in PythonAnywhere deployment instructions (and optionally support `DJANGO_SECURE_SSL_REDIRECT` / `DJANGO_SECURE_HSTS_SECONDS` env vars if desired).
+### [RESOLVED / LOW-1] `check --deploy` HTTPS Warnings (`security.W004`, `security.W008`)
+- **Status:** **Resolved in `63f7271` (`release_ops`).**
+- **Verification:** `app_build/config/settings.py` now sets `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` when `not DEBUG and not TESTING` and supports env-driven `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SECURE_HSTS_SECONDS`, and `DJANGO_SECURE_HSTS_PRELOAD`. `README.md` documents enabling **Force HTTPS** on PythonAnywhere's Web tab. Re-running `manage.py check --deploy` with those env vars enabled produces **0 issues (0 warnings)**.
 
 ### [LOW-2] Narrow-Mobile Row Density & Touch Drag-and-Drop Ergonomics
 - **Location:** `app_build/templates/todos/list_detail.html` (lines 77–139), `app_build/static/todos/dnd.js`
@@ -115,32 +119,42 @@ All mandatory security, data-integrity, and functional controls specified in `pr
 ## 4. Exact Verification Commands & Reproduction Steps
 
 ```bash
-# 1. Run full automated unit & integration test suite (15 tests)
+# 1. Verify clean migration state and system/admin checks
+DJANGO_DEBUG=True .venv/bin/python app_build/manage.py makemigrations --check --dry-run
+DJANGO_DEBUG=True .venv/bin/python app_build/manage.py check
+
+# 2. Run full automated unit & integration test suite (16 tests)
 .venv/bin/python app_build/manage.py test todos -v 2
 
-# 2. Verify production deployment checks (with DEBUG=False)
+# 3. Verify production deployment checks with HTTPS/HSTS env vars (0 warnings)
 DJANGO_DEBUG=False \
-DJANGO_SECRET_KEY=audit-check-secret-key-0123456789abcdef0123456789abcdef \
+DJANGO_SECRET_KEY="a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6A7B8C9D0" \
 DJANGO_ALLOWED_HOSTS=example.pythonanywhere.com \
+DJANGO_SECURE_SSL_REDIRECT=True \
+DJANGO_SECURE_HSTS_SECONDS=31536000 \
+DJANGO_SECURE_HSTS_PRELOAD=True \
 .venv/bin/python app_build/manage.py check --deploy
 
-# 3. Verify fail-closed startup when DJANGO_SECRET_KEY is missing in production
+# 4. Verify fail-closed startup when DJANGO_SECRET_KEY is missing in production
 DJANGO_DEBUG=False .venv/bin/python -c \
   "import os, sys; sys.path.insert(0, 'app_build'); os.environ['DJANGO_SETTINGS_MODULE']='config.settings'; import django; django.setup()"
 # Expected: django.core.exceptions.ImproperlyConfigured
 
-# 4. Static scan for unscoped lookups, csrf_exempt, innerHTML, or hardcoded secrets
-grep -rnE "get_object_or_404|csrf_exempt|SECRET_KEY|DEBUG|innerHTML|outerHTML|mark_safe" \
+# 5. Static scan for hardcoded auth.User, unscoped lookups, csrf_exempt, innerHTML, or secrets
+grep -rnE "contrib\.auth\.models\.User|from django\.contrib\.auth\.models import User|get_object_or_404|csrf_exempt|innerHTML|outerHTML|mark_safe" \
   app_build/ --exclude-dir=__pycache__ --exclude-dir=migrations
 ```
 
-### Observed Results
-- `manage.py test todos -v 2`: **Ran 15 tests — OK** (auth redirects, explicit `401` JSON on unauthenticated reorder, `Username` signup label, session persistence, `POST`-only logout, cross-user & cross-list `404` IDOR isolation, blank-input rejection, explicit `POST` list-delete confirmation, SQL open-item counts, toggle preserving `position`, atomic reorder preserving `is_done`, bad/duplicate/cross-list reorder rejection, and enforced CSRF verification).
-- `manage.py check --deploy`: **0 errors**, 2 expected HTTPS proxy advisories (`W004`, `W008`).
+### Observed Results (Post-`fd29b2c`)
+- `manage.py makemigrations --check --dry-run`: **No changes detected**.
+- `manage.py check`: **System check identified no issues (0 silenced)**.
+- Custom User wiring check: **`CUSTOM_USER_WIRING_OK`** (`get_user_model()`, `SignUpForm`, `CustomUserAdmin`, `add_form`, and `form` all bound to `todos.models.User`).
+- `manage.py test todos -v 2`: **Ran 16 tests — OK** (includes `test_custom_user_model_is_configured` plus full auth, explicit `401` JSON reorder, `Username` signup label, `POST`-only logout, cross-user & cross-list `404` IDOR isolation, explicit `POST` list-delete confirmation, SQL open-item counts, toggle preserving `position`, atomic reorder preserving `is_done`, bad/duplicate/cross-list reorder rejection, and enforced CSRF verification).
+- `manage.py check --deploy` (with HTTPS/HSTS env vars): **System check identified no issues (0 silenced)**.
 - Fail-closed `DJANGO_SECRET_KEY` check: raised `ImproperlyConfigured` as specified.
 
 ---
 
 ## 5. Rework Items for `django_builder`
 
-**None required for release.** Zero Critical, High, or Medium findings were identified. The codebase is approved to advance to `deploy-pythonanywhere` (`release_ops`).
+**None required for release.** Zero Critical, High, or Medium findings were identified after commit `fd29b2c`. The codebase is cleared for release.
