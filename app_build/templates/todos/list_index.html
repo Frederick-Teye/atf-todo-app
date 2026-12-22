@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}My Lists — To-Do Lists{% endblock %}
+{% block title %}My Lists — PulseNote{% endblock %}
 
 {% block content %}
 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-4">
   <div>
     <h1 class="h2 mb-1">My To-Do Lists</h1>
     <p class="text-body-secondary mb-0">
-      Organize tasks across lists and drag items to prioritize them.
+      Organize tasks across lists, set due dates, share with collaborators, and drag items to prioritize.
     </p>
   </div>
 </div>
@@ -47,13 +47,18 @@
                   {{ todo_list.name }}
                 </a>
               </h2>
-              <div class="d-flex flex-wrap gap-1 flex-shrink-0">
+              <div class="d-flex flex-wrap gap-1 flex-shrink-0 justify-content-end">
                 <span class="badge text-bg-primary">
                   {{ todo_list.open_count }} open
                 </span>
                 {% if todo_list.overdue_count %}
                   <span class="badge text-bg-danger">
                     {{ todo_list.overdue_count }} overdue
+                  </span>
+                {% endif %}
+                {% if todo_list.share_count %}
+                  <span class="badge text-bg-info">
+                    Shared ({{ todo_list.share_count }})
                   </span>
                 {% endif %}
               </div>
@@ -78,6 +83,13 @@
                 aria-label="Rename list '{{ todo_list.name }}'"
               >
                 Rename
+              </a>
+              <a
+                href="{% url 'list_share' todo_list.pk %}"
+                class="btn btn-sm btn-outline-secondary"
+                aria-label="Share list '{{ todo_list.name }}'"
+              >
+                Share
               </a>
               <button
                 type="button"
@@ -148,5 +160,75 @@
       </p>
     </div>
   </div>
+{% endif %}
+
+{% if shared_lists %}
+  <section class="mt-5" aria-labelledby="shared-lists-heading">
+    <h2 id="shared-lists-heading" class="h4 mb-3">Shared With Me</h2>
+    <div class="row g-3">
+      {% for entry in shared_lists %}
+        {% with todo_list=entry.todo_list %}
+          <div class="col-12 col-md-6 col-lg-4">
+            <div class="card h-100 shadow-sm">
+              <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                  <h3 class="h5 card-title mb-0 text-break">
+                    <a
+                      href="{% url 'list_detail' todo_list.pk %}"
+                      class="text-decoration-none link-body-emphasis"
+                    >
+                      {{ todo_list.name }}
+                    </a>
+                  </h3>
+                  <div class="d-flex flex-wrap gap-1 flex-shrink-0 justify-content-end">
+                    <span class="badge text-bg-primary">
+                      {{ todo_list.open_count }} open
+                    </span>
+                    {% if todo_list.overdue_count %}
+                      <span class="badge text-bg-danger">
+                        {{ todo_list.overdue_count }} overdue
+                      </span>
+                    {% endif %}
+                    <span class="badge {% if entry.permission == 'edit' %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+                      {{ entry.permission_label }}
+                    </span>
+                  </div>
+                </div>
+
+                <p class="text-body-secondary small mb-3">
+                  Owner: <strong>{{ todo_list.owner.username }}</strong> ·
+                  {{ todo_list.total_count }}
+                  {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}
+                </p>
+
+                <div class="mt-auto d-flex flex-wrap gap-2">
+                  <a
+                    href="{% url 'list_detail' todo_list.pk %}"
+                    class="btn btn-sm btn-primary"
+                  >
+                    Open
+                  </a>
+                  <form
+                    method="post"
+                    action="{% url 'list_leave' todo_list.pk %}"
+                    class="ms-auto m-0"
+                  >
+                    {% csrf_token %}
+                    <button
+                      type="submit"
+                      class="btn btn-sm btn-outline-secondary"
+                      aria-label="Leave shared list '{{ todo_list.name }}'"
+                    >
+                      Leave
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        {% endwith %}
+      {% endfor %}
+    </div>
+  </section>
 {% endif %}
 {% endblock %}

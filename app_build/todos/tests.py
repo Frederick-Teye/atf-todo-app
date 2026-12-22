@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from config.sanitizers import sanitize_plain_text
 
-from .models import TodoItem, TodoList
+from .models import TodoItem, TodoList, TodoListShare
 
 User = get_user_model()
 
@@ -744,3 +744,237 @@ class FilterAndClearCompletedTests(TestCase):
         self.assertFalse(TodoItem.objects.filter(pk=self.done_1.pk).exists())
         remaining = list(self.todo_list.items.all())
         self.assertEqual([(i.pk, i.position) for i in remaining], [(self.open_1.pk, 0), (self.open_2.pk, 1)])
+
+
+class ListSharingTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="owner_user", password="StrongPassword123!"
+        )
+        self.editor = User.objects.create_user(
+            username="editor_user", password="StrongPassword123!"
+        )
+        self.viewer = User.objects.create_user(
+            username="viewer_user", password="StrongPassword123!"
+        )
+        self.outsider = User.objects.create_user(
+            username="outsider_user", password="StrongPassword123!"
+        )
+        self.todo_list = TodoList.objects.create(owner=self.owner, name="Team Board")
+        self.item_1 = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Task 1", position=0, is_done=False
+        )
+        self.item_2 = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Task 2", position=1, is_done=True
+        )
+
+    def test_owner_can_share_update_and_revoke_and_counts_do_not_inflate(self):
+        self.client.force_login(self.owner)
+        share_url = reverse("list_share", args=[self.todo_list.pk])
+
+        # Reject self-share and unknown username
+        self.assertEqual(
+            self.client.post(
+                share_url, {"username": "owner_user", "permission": "edit"}
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                share_url, {"username": "nobody_here", "permission": "edit"}
+            ).status_code,
+            400,
+        )
+
+        # Share with two collaborators (editor + viewer)
+        resp1 = self.client.post(
+            share_url, {"username": "editor_user", "permission": "edit"}
+        )
+        self.assertRedirects(resp1, share_url)
+        resp2 = self.client.post(
+            share_url, {"username": "viewer_user", "permission": "view"}
+        )
+        self.assertRedirects(resp2, share_url)
+
+        # SQL counts remain exact (not multiplied by 2 shares)
+        dash = self.client.get(reverse("list_index"))
+        self.assertContains(dash, "1 open")
+        self.assertContains(dash, "Shared (2)")
+        detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertEqual(detail.context["todo_list"].open_count, 1)
+        self.assertEqual(detail.context["todo_list"].total_count, 2)
+
+        # Revoke viewer share
+        viewer_share = TodoListShare.objects.get(
+            todo_list=self.todo_list, user=self.viewer
+        )
+        revoke_resp = self.client.post(
+            reverse("list_share_revoke", args=[self.todo_list.pk, viewer_share.pk])
+        )
+        self.assertRedirects(revoke_resp, share_url)
+        self.assertFalse(TodoListShare.objects.filter(pk=viewer_share.pk).exists())
+
+        # Revoked viewer immediately gets 404
+        self.client.force_login(self.viewer)
+        self.assertEqual(
+            self.client.get(
+                reverse("list_detail", args=[self.todo_list.pk])
+            ).status_code,
+            404,
+        )
+
+    def test_editor_permissions_vs_owner_only_actions(self):
+        TodoListShare.objects.create(
+            todo_list=self.todo_list,
+            user=self.editor,
+            permission=TodoListShare.Permission.EDIT,
+        )
+        self.client.force_login(self.editor)
+
+        # Visible under Shared With Me
+        dash = self.client.get(reverse("list_index"))
+        self.assertContains(dash, "Shared With Me")
+        self.assertContains(dash, "Team Board")
+
+        # Can view, add, toggle, edit, reorder, and clear completed
+        self.assertEqual(
+            self.client.get(
+                reverse("list_detail", args=[self.todo_list.pk])
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("item_create", args=[self.todo_list.pk]),
+                {"title": "Editor task"},
+            ).status_code,
+            302,
+        )
+        new_item = TodoItem.objects.get(title="Editor task")
+        self.assertEqual(
+            self.client.post(
+                reverse("list_reorder", args=[self.todo_list.pk]),
+                data=json.dumps(
+                    {"ordered_ids": [new_item.pk, self.item_1.pk, self.item_2.pk]}
+                ),
+                content_type="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("item_toggle", args=[self.todo_list.pk, self.item_1.pk]),
+                HTTP_ACCEPT="application/json",
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("list_clear_completed", args=[self.todo_list.pk])
+            ).status_code,
+            302,
+        )
+
+        # Owner-only endpoints return 403 for editor
+        self.assertEqual(
+            self.client.post(
+                reverse("list_edit", args=[self.todo_list.pk]), {"name": "Hijacked"}
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("list_delete", args=[self.todo_list.pk])
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("list_share", args=[self.todo_list.pk])
+            ).status_code,
+            403,
+        )
+
+        # Editor can leave the shared list
+        leave_resp = self.client.post(reverse("list_leave", args=[self.todo_list.pk]))
+        self.assertRedirects(leave_resp, reverse("list_index"))
+        self.assertEqual(
+            self.client.get(
+                reverse("list_detail", args=[self.todo_list.pk])
+            ).status_code,
+            404,
+        )
+
+    def test_viewer_is_read_only_and_outsider_gets_404_everywhere(self):
+        TodoListShare.objects.create(
+            todo_list=self.todo_list,
+            user=self.viewer,
+            permission=TodoListShare.Permission.VIEW,
+        )
+
+        # Viewer can read, but gets 403 on all mutations
+        self.client.force_login(self.viewer)
+        detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'data-reorder-enabled="false"')
+
+        self.assertEqual(
+            self.client.post(
+                reverse("item_create", args=[self.todo_list.pk]), {"title": "Nope"}
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("item_toggle", args=[self.todo_list.pk, self.item_1.pk]),
+                HTTP_ACCEPT="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.delete(
+                reverse("item_delete", args=[self.todo_list.pk, self.item_1.pk])
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("list_reorder", args=[self.todo_list.pk]),
+                data=json.dumps({"ordered_ids": [self.item_2.pk, self.item_1.pk]}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("list_clear_completed", args=[self.todo_list.pk])
+            ).status_code,
+            403,
+        )
+
+        # Outsider still gets 404 everywhere (zero existence leakage)
+        self.client.force_login(self.outsider)
+        self.assertEqual(
+            self.client.get(
+                reverse("list_detail", args=[self.todo_list.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("list_share", args=[self.todo_list.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("list_leave", args=[self.todo_list.pk])
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.delete(
+                reverse("item_delete", args=[self.todo_list.pk, self.item_1.pk])
+            ).status_code,
+            404,
+        )

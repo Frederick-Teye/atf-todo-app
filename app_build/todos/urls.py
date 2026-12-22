@@ -8,6 +8,13 @@ urlpatterns = [
     path("lists/<int:pk>/", views.list_detail, name="list_detail"),
     path("lists/<int:pk>/edit/", views.list_edit, name="list_edit"),
     path("lists/<int:pk>/delete/", views.list_delete, name="list_delete"),
+    path("lists/<int:pk>/share/", views.list_share, name="list_share"),
+    path(
+        "lists/<int:pk>/share/<int:share_pk>/revoke/",
+        views.list_share_revoke,
+        name="list_share_revoke",
+    ),
+    path("lists/<int:pk>/leave/", views.list_leave, name="list_leave"),
     path(
         "lists/<int:pk>/clear-completed/",
         views.list_clear_completed,

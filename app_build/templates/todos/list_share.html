@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Share {{ todo_list.name }} — PulseNote{% endblock %}
+
+{% block content %}
+<nav aria-label="Breadcrumb" class="mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{% url 'list_index' %}">My Lists</a></li>
+    <li class="breadcrumb-item">
+      <a href="{% url 'list_detail' todo_list.pk %}">{{ todo_list.name }}</a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page">Share</li>
+  </ol>
+</nav>
+
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1">Share "{{ todo_list.name }}"</h1>
+        <p class="text-body-secondary small mb-3">
+          Invite another registered user by their exact username. Only you (the owner) can rename, delete, or manage sharing for this list.
+        </p>
+
+        <form method="post" action="{% url 'list_share' todo_list.pk %}" class="row g-3" novalidate>
+          {% csrf_token %}
+          <div class="col-12 col-md-6">
+            <label for="{{ form.username.id_for_label }}" class="form-label">
+              {{ form.username.label }}
+            </label>
+            {{ form.username }}
+            {% for error in form.username.errors %}
+              <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-12 col-md-4">
+            <label for="{{ form.permission.id_for_label }}" class="form-label">
+              {{ form.permission.label }}
+            </label>
+            {{ form.permission }}
+            {% for error in form.permission.errors %}
+              <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="col-12 col-md-2 d-flex align-items-end">
+            <button type="submit" class="btn btn-primary w-100">Share</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h2 class="h5 mb-3">Collaborators</h2>
+        {% if shares %}
+          <ul class="list-group">
+            {% for share in shares %}
+              <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
+                  <strong>{{ share.user.username }}</strong>
+                  <span class="badge {% if share.permission == 'edit' %}text-bg-primary{% else %}text-bg-secondary{% endif %}">
+                    {{ share.get_permission_display }}
+                  </span>
+                </div>
+                <form
+                  method="post"
+                  action="{% url 'list_share_revoke' todo_list.pk share.pk %}"
+                  class="m-0"
+                >
+                  {% csrf_token %}
+                  <button
+                    type="submit"
+                    class="btn btn-outline-danger btn-sm"
+                    aria-label="Remove {{ share.user.username }} from '{{ todo_list.name }}'"
+                  >
+                    Remove
+                  </button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-body-secondary mb-0">
+            This list is currently private and not shared with anyone.
+          </p>
+        {% endif %}
+
+        <div class="mt-4">
+          <a href="{% url 'list_detail' todo_list.pk %}" class="btn btn-outline-secondary btn-sm">
+            Back to List
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -22,6 +22,44 @@ class TodoList(models.Model):
         return self.name
 
 
+class TodoListShare(models.Model):
+    class Permission(models.TextChoices):
+        VIEW = "view", "Can view"
+        EDIT = "edit", "Can edit"
+
+    todo_list = models.ForeignKey(
+        TodoList,
+        on_delete=models.CASCADE,
+        related_name="shares",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="shared_todo_lists",
+    )
+    permission = models.CharField(
+        max_length=10,
+        choices=Permission.choices,
+        default=Permission.EDIT,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]  # noqa: RUF012
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["todo_list", "user"],
+                name="unique_todolist_share_per_user",
+            )
+        ]
+        indexes = [  # noqa: RUF012
+            models.Index(fields=["user", "todo_list"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.todo_list.name} -> {self.user} ({self.permission})"
+
+
 class TodoItem(models.Model):
     todo_list = models.ForeignKey(
         TodoList,
