@@ -136,6 +136,7 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "todos.User"
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "list_index"

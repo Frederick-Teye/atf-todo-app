@@ -1,7 +1,10 @@
 from django import forms
+from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import TodoItem, TodoList
+
+User = get_user_model()
 
 
 class BootstrapFormMixin:
@@ -27,6 +30,10 @@ class BootstrapFormMixin:
 
 
 class SignUpForm(BootstrapFormMixin, UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("username",)
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["username"].label = "Username"

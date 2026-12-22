@@ -1,10 +1,11 @@
 import json
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .models import TodoItem, TodoList
+from .models import TodoItem, TodoList, User as CustomUser
 
 User = get_user_model()
 
@@ -21,6 +22,11 @@ class AuthAndSessionTests(TestCase):
             title="Write tests",
             position=0,
         )
+
+    def test_custom_user_model_is_configured(self):
+        self.assertEqual(settings.AUTH_USER_MODEL, "todos.User")
+        self.assertIs(get_user_model(), CustomUser)
+        self.assertIsInstance(self.user, CustomUser)
 
     def test_unauthenticated_html_routes_redirect_to_login(self):
         for url in [
