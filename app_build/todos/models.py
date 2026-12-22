@@ -17,8 +17,8 @@ class TodoList(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created_at", "id"]
-        indexes = [
+        ordering = ["created_at", "id"]  # noqa: RUF012
+        indexes = [  # noqa: RUF012
             models.Index(fields=["owner", "created_at"]),
         ]
 
@@ -38,8 +38,8 @@ class TodoItem(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["position", "id"]
-        indexes = [
+        ordering = ["position", "id"]  # noqa: RUF012
+        indexes = [  # noqa: RUF012
             models.Index(fields=["todo_list", "position"]),
             models.Index(fields=["todo_list", "is_done"]),
         ]

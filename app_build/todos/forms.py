@@ -85,9 +85,9 @@ class LoginForm(BootstrapFormMixin, AuthenticationForm):
 class TodoListForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = TodoList
-        fields = ["name"]
-        labels = {"name": "List name"}
-        widgets = {
+        fields = ["name"]  # noqa: RUF012
+        labels = {"name": "List name"}  # noqa: RUF012
+        widgets = {  # noqa: RUF012
             "name": forms.TextInput(
                 attrs={
                     "placeholder": "e.g., Work, Groceries, Weekend",
@@ -111,9 +111,9 @@ class TodoListForm(BootstrapFormMixin, forms.ModelForm):
 class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = TodoItem
-        fields = ["title"]
-        labels = {"title": "Task title"}
-        widgets = {
+        fields = ["title"]  # noqa: RUF012
+        labels = {"title": "Task title"}  # noqa: RUF012
+        widgets = {  # noqa: RUF012
             "title": forms.TextInput(
                 attrs={
                     "placeholder": "Add a new task...",
