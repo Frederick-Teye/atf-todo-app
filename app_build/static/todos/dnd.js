@@ -402,13 +402,39 @@
 
         const data = await response.json();
         const isDone = Boolean(data.is_done);
+        const isOverdue = Boolean(data.is_overdue);
+        const isDueToday = Boolean(data.is_due_today);
 
         if (itemEl) {
           itemEl.classList.toggle("todo-item-done", isDone);
+          itemEl.classList.toggle("todo-item-overdue", isOverdue);
         }
         if (titleEl) {
           titleEl.classList.toggle("text-decoration-line-through", isDone);
           titleEl.classList.toggle("text-body-secondary", isDone);
+        }
+        const dueBadge = itemEl ? itemEl.querySelector(".due-date-badge") : null;
+        if (dueBadge) {
+          const shortDate = dueBadge.dataset.dateShort || "";
+          dueBadge.classList.remove(
+            "text-bg-danger",
+            "text-bg-warning",
+            "text-bg-secondary",
+            "opacity-75"
+          );
+          if (isOverdue) {
+            dueBadge.classList.add("text-bg-danger");
+            dueBadge.textContent = `Overdue \u00b7 ${shortDate}`;
+          } else if (isDueToday) {
+            dueBadge.classList.add("text-bg-warning");
+            dueBadge.textContent = "Due today";
+          } else if (isDone) {
+            dueBadge.classList.add("text-bg-secondary", "opacity-75");
+            dueBadge.textContent = shortDate;
+          } else {
+            dueBadge.classList.add("text-bg-secondary");
+            dueBadge.textContent = `Due ${shortDate}`;
+          }
         }
         if (button) {
           button.classList.toggle("btn-success", isDone);

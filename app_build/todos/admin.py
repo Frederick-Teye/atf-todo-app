@@ -12,6 +12,14 @@ class TodoListAdmin(admin.ModelAdmin):
 
 @admin.register(TodoItem)
 class TodoItemAdmin(admin.ModelAdmin):
-    list_display = ("id", "title", "todo_list", "position", "is_done", "created_at")
-    list_filter = ("is_done", "todo_list")
+    list_display = (
+        "id",
+        "title",
+        "todo_list",
+        "position",
+        "is_done",
+        "due_date",
+        "created_at",
+    )
+    list_filter = ("is_done", "due_date", "todo_list")
     search_fields = ("title", "todo_list__name")

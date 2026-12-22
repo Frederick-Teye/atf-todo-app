@@ -1,8 +1,10 @@
+import datetime
 import json
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from config.sanitizers import sanitize_plain_text
 
@@ -263,7 +265,14 @@ class ListAndItemCrudTests(TestCase):
         self.assertEqual(toggle_resp.status_code, 200)
         self.assertEqual(
             toggle_resp.json(),
-            {"id": middle.pk, "is_done": True, "open_count": 2, "total_count": 3},
+            {
+                "id": middle.pk,
+                "is_done": True,
+                "is_overdue": False,
+                "is_due_today": False,
+                "open_count": 2,
+                "total_count": 3,
+            },
         )
         middle.refresh_from_db()
         self.assertTrue(middle.is_done)
@@ -619,3 +628,59 @@ class HttpDeleteMethodTests(TestCase):
         resp = self.client.delete(reverse("list_delete", args=[self.alice_list.pk]))
         self.assertEqual(resp.status_code, 405)
         self.assertTrue(TodoList.objects.filter(pk=self.alice_list.pk).exists())
+
+
+class DueDateTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="ivan", password="StrongPassword123!"
+        )
+        self.todo_list = TodoList.objects.create(owner=self.user, name="Deadlines")
+        self.client.force_login(self.user)
+
+    def test_create_and_edit_item_with_due_date_and_overdue_highlighting(self):
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+
+        resp = self.client.post(
+            reverse("item_create", args=[self.todo_list.pk]),
+            {"title": "File taxes", "due_date": yesterday.isoformat()},
+        )
+        self.assertRedirects(resp, reverse("list_detail", args=[self.todo_list.pk]))
+        item = TodoItem.objects.get(todo_list=self.todo_list)
+        self.assertEqual(item.due_date, yesterday)
+        self.assertTrue(item.is_overdue)
+
+        # Overdue row and badge appear on list detail and dashboard
+        detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertContains(detail, "todo-item-overdue")
+        self.assertContains(detail, "Overdue")
+        self.assertContains(self.client.get(reverse("list_index")), "1 overdue")
+
+        # Toggling to done clears overdue flag and overdue highlight
+        toggle_resp = self.client.post(
+            reverse("item_toggle", args=[self.todo_list.pk, item.pk]),
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(toggle_resp.status_code, 200)
+        self.assertFalse(toggle_resp.json()["is_overdue"])
+        item.refresh_from_db()
+        self.assertFalse(item.is_overdue)
+
+        # Updating due_date to tomorrow via item_edit preserves position and is_done
+        edit_resp = self.client.post(
+            reverse("item_edit", args=[self.todo_list.pk, item.pk]),
+            {"title": "File taxes", "due_date": tomorrow.isoformat()},
+        )
+        self.assertRedirects(edit_resp, reverse("list_detail", args=[self.todo_list.pk]))
+        item.refresh_from_db()
+        self.assertEqual(item.due_date, tomorrow)
+        self.assertTrue(item.is_done)
+
+    def test_invalid_due_date_rejected_with_400(self):
+        resp = self.client.post(
+            reverse("item_create", args=[self.todo_list.pk]),
+            {"title": "Bad date task", "due_date": "not-a-date"},
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(TodoItem.objects.count(), 0)

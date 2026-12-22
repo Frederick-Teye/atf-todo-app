@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class TodoList(models.Model):
@@ -30,6 +31,7 @@ class TodoItem(models.Model):
     title = models.CharField(max_length=255)
     is_done = models.BooleanField(default=False)
     position = models.PositiveIntegerField(default=0, db_index=True)
+    due_date = models.DateField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -37,7 +39,24 @@ class TodoItem(models.Model):
         indexes = [  # noqa: RUF012
             models.Index(fields=["todo_list", "position"]),
             models.Index(fields=["todo_list", "is_done"]),
+            models.Index(fields=["todo_list", "due_date"]),
         ]
+
+    @property
+    def is_overdue(self) -> bool:
+        return bool(
+            self.due_date
+            and not self.is_done
+            and self.due_date < timezone.localdate()
+        )
+
+    @property
+    def is_due_today(self) -> bool:
+        return bool(
+            self.due_date
+            and not self.is_done
+            and self.due_date == timezone.localdate()
+        )
 
     def __str__(self) -> str:
         return self.title

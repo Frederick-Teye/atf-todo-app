@@ -35,8 +35,11 @@ class TodoListForm(BootstrapFormMixin, forms.ModelForm):
 class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = TodoItem
-        fields = ["title"]  # noqa: RUF012
-        labels = {"title": "Task title"}  # noqa: RUF012
+        fields = ["title", "due_date"]  # noqa: RUF012
+        labels = {  # noqa: RUF012
+            "title": "Task title",
+            "due_date": "Due date (optional)",
+        }
         widgets = {  # noqa: RUF012
             "title": forms.TextInput(
                 attrs={
@@ -44,11 +47,18 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
                     "maxlength": 255,
                     "required": True,
                 }
-            )
+            ),
+            "due_date": forms.DateInput(
+                attrs={
+                    "type": "date",
+                    "aria-label": "Due date (optional)",
+                }
+            ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["due_date"].required = False
         self._apply_bootstrap_classes()
 
     def clean_title(self) -> str:

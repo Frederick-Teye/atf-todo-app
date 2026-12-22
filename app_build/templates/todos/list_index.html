@@ -47,9 +47,16 @@
                   {{ todo_list.name }}
                 </a>
               </h2>
-              <span class="badge text-bg-primary flex-shrink-0">
-                {{ todo_list.open_count }} open
-              </span>
+              <div class="d-flex flex-wrap gap-1 flex-shrink-0">
+                <span class="badge text-bg-primary">
+                  {{ todo_list.open_count }} open
+                </span>
+                {% if todo_list.overdue_count %}
+                  <span class="badge text-bg-danger">
+                    {{ todo_list.overdue_count }} overdue
+                  </span>
+                {% endif %}
+              </div>
             </div>
 
             <p class="text-body-secondary small mb-3">

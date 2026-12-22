@@ -47,12 +47,21 @@
       novalidate
     >
       {% csrf_token %}
-      <div class="col-12 col-md-9">
+      <div class="col-12 col-md-6">
         <label for="{{ item_form.title.id_for_label }}" class="form-label visually-hidden">
           {{ item_form.title.label }}
         </label>
         {{ item_form.title }}
         {% for error in item_form.title.errors %}
+          <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+      </div>
+      <div class="col-12 col-md-3">
+        <label for="{{ item_form.due_date.id_for_label }}" class="form-label visually-hidden">
+          {{ item_form.due_date.label }}
+        </label>
+        {{ item_form.due_date }}
+        {% for error in item_form.due_date.errors %}
           <div class="invalid-feedback d-block">{{ error }}</div>
         {% endfor %}
       </div>
@@ -78,7 +87,7 @@
   >
     {% for item in items %}
       <li
-        class="list-group-item d-flex flex-wrap flex-sm-nowrap align-items-center justify-content-between gap-2 todo-item{% if item.is_done %} todo-item-done{% endif %}"
+        class="list-group-item d-flex flex-wrap flex-sm-nowrap align-items-center justify-content-between gap-2 todo-item{% if item.is_done %} todo-item-done{% endif %}{% if item.is_overdue %} todo-item-overdue{% endif %}"
         data-item-id="{{ item.id }}"
       >
         <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
@@ -107,11 +116,22 @@
             </button>
           </form>
 
-          <span
-            class="todo-item-title text-break{% if item.is_done %} text-decoration-line-through text-body-secondary{% endif %}"
-          >
-            {{ item.title }}
-          </span>
+          <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+            <span
+              class="todo-item-title text-break{% if item.is_done %} text-decoration-line-through text-body-secondary{% endif %}"
+            >
+              {{ item.title }}
+            </span>
+            {% if item.due_date %}
+              <time
+                datetime="{{ item.due_date|date:'Y-m-d' }}"
+                data-date-short="{{ item.due_date|date:'M j' }}"
+                class="badge due-date-badge {% if item.is_overdue %}text-bg-danger{% elif item.is_due_today %}text-bg-warning{% elif item.is_done %}text-bg-secondary opacity-75{% else %}text-bg-secondary{% endif %}"
+              >
+                {% if item.is_overdue %}Overdue · {{ item.due_date|date:'M j' }}{% elif item.is_due_today %}Due today{% elif item.is_done %}{{ item.due_date|date:'M j' }}{% else %}Due {{ item.due_date|date:'M j' }}{% endif %}
+              </time>
+            {% endif %}
+          </div>
         </div>
 
         <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">

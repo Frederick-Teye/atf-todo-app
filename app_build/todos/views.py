@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .forms import TodoItemForm, TodoListForm
@@ -16,10 +17,16 @@ from .models import TodoItem, TodoList
 
 
 def _user_lists_queryset(user):
-    """Return lists owned by `user` annotated with SQL open and total item counts."""
+    """Return lists owned by `user` annotated with SQL open, total, and overdue counts."""
+    today = timezone.localdate()
     return TodoList.objects.filter(owner=user).annotate(
-        open_count=Count("items", filter=Q(items__is_done=False)),
-        total_count=Count("items"),
+        open_count=Count("items", filter=Q(items__is_done=False), distinct=True),
+        total_count=Count("items", distinct=True),
+        overdue_count=Count(
+            "items",
+            filter=Q(items__is_done=False, items__due_date__lt=today),
+            distinct=True,
+        ),
     )
 
 
@@ -203,6 +210,8 @@ def item_toggle(request: HttpRequest, list_pk: int, item_pk: int) -> HttpRespons
             {
                 "id": item.id,
                 "is_done": item.is_done,
+                "is_overdue": item.is_overdue,
+                "is_due_today": item.is_due_today,
                 "open_count": counts["open_count"],
                 "total_count": counts["total_count"],
             }
@@ -224,7 +233,8 @@ def item_edit(request: HttpRequest, list_pk: int, item_pk: int) -> HttpResponse:
         form = TodoItemForm(request.POST, instance=item)
         if form.is_valid():
             item.title = form.cleaned_data["title"]
-            item.save(update_fields=["title"])
+            item.due_date = form.cleaned_data.get("due_date")
+            item.save(update_fields=["title", "due_date"])
             messages.success(request, "Updated task.")
             return redirect("list_detail", pk=list_pk)
         status_code = 400
