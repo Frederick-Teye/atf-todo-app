@@ -68,7 +68,7 @@
 
 {% if items %}
   <p class="text-body-secondary small mb-2">
-    Drag the handle or use the up/down buttons to reprioritize tasks. Reordering changes priority order only and never marks tasks complete.
+    Drag any task up or down to reprioritize. Dragging changes priority order only and never marks tasks complete.
   </p>
 
   <ul
@@ -79,7 +79,6 @@
     {% for item in items %}
       <li
         class="list-group-item d-flex flex-wrap flex-sm-nowrap align-items-center justify-content-between gap-2 todo-item{% if item.is_done %} todo-item-done{% endif %}"
-        draggable="true"
         data-item-id="{{ item.id }}"
       >
         <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
@@ -116,30 +115,6 @@
         </div>
 
         <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
-          <div
-            class="btn-group btn-group-sm"
-            role="group"
-            aria-label="Reorder '{{ item.title }}'"
-          >
-            <button
-              type="button"
-              class="btn btn-outline-secondary move-item-up-btn"
-              aria-label="Move '{{ item.title }}' up"
-              title="Move up"
-              {% if forloop.first %}disabled{% endif %}
-            >
-              <span aria-hidden="true">&#8593;</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline-secondary move-item-down-btn"
-              aria-label="Move '{{ item.title }}' down"
-              title="Move down"
-              {% if forloop.last %}disabled{% endif %}
-            >
-              <span aria-hidden="true">&#8595;</span>
-            </button>
-          </div>
           <a
             href="{% url 'item_edit' todo_list.pk item.pk %}"
             class="btn btn-outline-secondary btn-sm"
