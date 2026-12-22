@@ -978,3 +978,40 @@ class ListSharingTests(TestCase):
             ).status_code,
             404,
         )
+
+
+class AccessibilityAndThemeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="a11y_user", password="StrongPassword123!"
+        )
+        self.todo_list = TodoList.objects.create(owner=self.user, name="Accessible List")
+        self.item = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Keyboard task", position=0
+        )
+        self.client.force_login(self.user)
+
+    def test_dark_mode_and_skip_link_landmarks_present(self):
+        dash = self.client.get(reverse("list_index"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, 'data-bs-theme="light"')
+        self.assertContains(dash, 'id="theme-toggle"')
+        self.assertContains(dash, "pulsenote-theme")
+        self.assertContains(dash, "todos/theme.js")
+        self.assertContains(dash, 'href="#main-content"')
+        self.assertContains(dash, 'id="main-content"')
+        self.assertContains(dash, 'aria-label="Main navigation"')
+        self.assertNotContains(dash, "bg-white")
+        self.assertNotContains(dash, "link-dark")
+
+    def test_keyboard_reordering_attributes_and_live_regions_present(self):
+        detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'tabindex="0"')
+        self.assertContains(detail, 'aria-describedby="reorder-keyboard-hint"')
+        self.assertContains(detail, 'id="reorder-keyboard-hint"')
+        self.assertContains(detail, 'role="status"')
+        self.assertContains(detail, 'aria-live="polite"')
+        self.assertContains(detail, 'role="alert"')
+        self.assertNotContains(detail, "move-item-up-btn")
+        self.assertNotContains(detail, "move-item-down-btn")

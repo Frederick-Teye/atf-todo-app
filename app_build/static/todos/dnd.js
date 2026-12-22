@@ -367,7 +367,120 @@
       }
     });
 
-    // Allow cancelling an active drag with Escape
+    let keyboardGrabbedItem = null;
+    let keyboardSnapshot = [];
+
+    function describePosition(item) {
+      const items = getOrderedItems();
+      const index = items.indexOf(item) + 1;
+      return `${index} of ${items.length}`;
+    }
+
+    function moveKeyboardItem(item, direction) {
+      const sibling =
+        direction === "up"
+          ? item.previousElementSibling
+          : item.nextElementSibling;
+      if (!sibling || !sibling.classList.contains("todo-item")) {
+        return false;
+      }
+      if (direction === "up") {
+        sibling.before(item);
+      } else {
+        sibling.after(item);
+      }
+      item.focus();
+      return true;
+    }
+
+    async function finishKeyboardGrab(cancelled) {
+      if (!keyboardGrabbedItem) return;
+      const item = keyboardGrabbedItem;
+      const prevOrder = keyboardSnapshot.slice();
+      keyboardGrabbedItem = null;
+      keyboardSnapshot = [];
+
+      item.classList.remove("keyboard-grabbed");
+      item.removeAttribute("aria-grabbed");
+
+      if (cancelled) {
+        restoreOrder(prevOrder);
+        item.focus();
+        announceStatus("Reorder cancelled.");
+        return;
+      }
+
+      await persistOrder(prevOrder);
+      item.focus();
+    }
+
+    listEl.addEventListener("keydown", async (event) => {
+      if (isSaving) return;
+
+      // Active keyboard grab mode
+      if (keyboardGrabbedItem) {
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const moved = moveKeyboardItem(
+            keyboardGrabbedItem,
+            event.key === "ArrowUp" ? "up" : "down"
+          );
+          if (moved) {
+            announceStatus(`Position ${describePosition(keyboardGrabbedItem)}.`);
+          }
+          return;
+        }
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          await finishKeyboardGrab(false);
+          return;
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          await finishKeyboardGrab(true);
+          return;
+        }
+        return;
+      }
+
+      // Only initiate keyboard reorder when focus is on the row itself
+      const item = event.target.classList && event.target.classList.contains("todo-item")
+        ? event.target
+        : null;
+      if (!item) return;
+
+      const title = item.dataset.itemTitle || "task";
+
+      // Instant move with Alt+ArrowUp / Alt+ArrowDown
+      if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        const prevOrder = getOrderedItems();
+        const moved = moveKeyboardItem(
+          item,
+          event.key === "ArrowUp" ? "up" : "down"
+        );
+        if (moved) {
+          announceStatus(`Moved '${title}' to position ${describePosition(item)}.`);
+          await persistOrder(prevOrder);
+          item.focus();
+        }
+        return;
+      }
+
+      // Grab mode with Space
+      if (event.key === " ") {
+        event.preventDefault();
+        keyboardGrabbedItem = item;
+        keyboardSnapshot = getOrderedItems();
+        item.classList.add("keyboard-grabbed");
+        item.setAttribute("aria-grabbed", "true");
+        announceStatus(
+          `Grabbed '${title}', position ${describePosition(item)}. Use Up and Down arrows to move, Space or Enter to drop, Escape to cancel.`
+        );
+      }
+    });
+
+    // Allow cancelling an active pointer/touch drag with Escape
     window.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && activeItem) {
         endDrag(true);
@@ -467,6 +580,10 @@
         }
 
         updateCounts(data.open_count, data.total_count);
+        const itemTitle = button ? button.dataset.itemTitle || "task" : "task";
+        announceStatus(
+          `Marked '${itemTitle}' as ${isDone ? "complete" : "incomplete"}.`
+        );
 
         const activeFilter = listEl.dataset.statusFilter || "all";
         if (
