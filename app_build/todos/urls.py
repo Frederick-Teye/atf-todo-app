@@ -8,6 +8,11 @@ urlpatterns = [
     path("lists/<int:pk>/", views.list_detail, name="list_detail"),
     path("lists/<int:pk>/edit/", views.list_edit, name="list_edit"),
     path("lists/<int:pk>/delete/", views.list_delete, name="list_delete"),
+    path(
+        "lists/<int:pk>/clear-completed/",
+        views.list_clear_completed,
+        name="list_clear_completed",
+    ),
     path("lists/<int:pk>/reorder/", views.list_reorder, name="list_reorder"),
     path("lists/<int:list_pk>/items/create/", views.item_create, name="item_create"),
     path(

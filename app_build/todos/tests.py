@@ -684,3 +684,63 @@ class DueDateTests(TestCase):
         )
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(TodoItem.objects.count(), 0)
+
+
+class FilterAndClearCompletedTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="judy", password="StrongPassword123!"
+        )
+        self.other = User.objects.create_user(
+            username="mallory", password="StrongPassword123!"
+        )
+        self.todo_list = TodoList.objects.create(owner=self.user, name="Filter List")
+        self.open_1 = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Open 1", position=0, is_done=False
+        )
+        self.done_1 = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Done 1", position=1, is_done=True
+        )
+        self.open_2 = TodoItem.objects.create(
+            todo_list=self.todo_list, title="Open 2", position=2, is_done=False
+        )
+        self.client.force_login(self.user)
+
+    def test_filter_all_open_done_and_disable_reorder_when_filtered(self):
+        url = reverse("list_detail", args=[self.todo_list.pk])
+
+        all_resp = self.client.get(f"{url}?filter=all")
+        self.assertEqual([i.pk for i in all_resp.context["items"]], [self.open_1.pk, self.done_1.pk, self.open_2.pk])
+        self.assertContains(all_resp, 'data-reorder-enabled="true"')
+
+        open_resp = self.client.get(f"{url}?filter=open")
+        self.assertEqual([i.pk for i in open_resp.context["items"]], [self.open_1.pk, self.open_2.pk])
+        self.assertContains(open_resp, 'data-reorder-enabled="false"')
+
+        done_resp = self.client.get(f"{url}?filter=done")
+        self.assertEqual([i.pk for i in done_resp.context["items"]], [self.done_1.pk])
+        self.assertContains(done_resp, 'data-reorder-enabled="false"')
+
+        # Unknown filter falls back safely to all
+        unknown_resp = self.client.get(f"{url}?filter=bogus")
+        self.assertEqual(unknown_resp.context["status_filter"], "all")
+        self.assertEqual(len(unknown_resp.context["items"]), 3)
+
+    def test_clear_completed_requires_post_and_compacts_remaining_positions(self):
+        clear_url = reverse("list_clear_completed", args=[self.todo_list.pk])
+
+        # GET rejected with 405
+        self.assertEqual(self.client.get(clear_url).status_code, 405)
+
+        # Unrelated user gets 404
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(clear_url).status_code, 404)
+        self.assertTrue(TodoItem.objects.filter(pk=self.done_1.pk).exists())
+
+        # Owner POST deletes only completed items and compacts remaining positions
+        self.client.force_login(self.user)
+        resp = self.client.post(clear_url)
+        self.assertRedirects(resp, reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertFalse(TodoItem.objects.filter(pk=self.done_1.pk).exists())
+        remaining = list(self.todo_list.items.all())
+        self.assertEqual([(i.pk, i.position) for i in remaining], [(self.open_1.pk, 0), (self.open_2.pk, 1)])

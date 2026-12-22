@@ -72,18 +72,68 @@
   </div>
 </div>
 
-<div id="reorder-alert" class="alert alert-danger d-none" role="alert"></div>
-<div id="reorder-status" class="visually-hidden" aria-live="polite"></div>
+<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
+  <nav aria-label="Filter tasks">
+    <ul class="nav nav-pills gap-1">
+      <li class="nav-item">
+        <a
+          class="nav-link py-1 px-3{% if status_filter == 'all' %} active{% endif %}"
+          href="{% url 'list_detail' todo_list.pk %}?filter=all"
+          {% if status_filter == 'all' %}aria-current="page"{% endif %}
+        >
+          All (<span id="filter-all-count">{{ todo_list.total_count }}</span>)
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          class="nav-link py-1 px-3{% if status_filter == 'open' %} active{% endif %}"
+          href="{% url 'list_detail' todo_list.pk %}?filter=open"
+          {% if status_filter == 'open' %}aria-current="page"{% endif %}
+        >
+          Open (<span id="filter-open-count">{{ todo_list.open_count }}</span>)
+        </a>
+      </li>
+      <li class="nav-item">
+        <a
+          class="nav-link py-1 px-3{% if status_filter == 'done' %} active{% endif %}"
+          href="{% url 'list_detail' todo_list.pk %}?filter=done"
+          {% if status_filter == 'done' %}aria-current="page"{% endif %}
+        >
+          Done (<span id="filter-done-count">{{ done_count }}</span>)
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <button
+    type="button"
+    id="clear-completed-btn"
+    class="btn btn-outline-secondary btn-sm{% if done_count == 0 %} d-none{% endif %}"
+    data-bs-toggle="modal"
+    data-bs-target="#clearCompletedModal"
+  >
+    Clear completed (<span id="clear-completed-count">{{ done_count }}</span>)
+  </button>
+</div>
+
+<div id="reorder-alert" class="alert alert-danger d-none" role="alert" aria-atomic="true"></div>
+<div id="reorder-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
 {% if items %}
   <p class="text-body-secondary small mb-2">
-    Drag any task up or down to reprioritize. Dragging changes priority order only and never marks tasks complete.
+    {% if can_reorder %}
+      Drag any task up or down to reprioritize. Dragging changes priority order only and never marks tasks complete.
+    {% else %}
+      Switch to <strong>All</strong> to drag and reorder tasks.
+    {% endif %}
   </p>
 
   <ul
     id="todo-items-list"
     class="list-group shadow-sm"
     data-reorder-url="{% url 'list_reorder' todo_list.pk %}"
+    data-reorder-enabled="{% if can_reorder %}true{% else %}false{% endif %}"
+    data-status-filter="{{ status_filter }}"
   >
     {% for item in items %}
       <li
@@ -91,11 +141,13 @@
         data-item-id="{{ item.id }}"
       >
         <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
-          <span
-            class="drag-handle text-body-secondary user-select-none"
-            aria-hidden="true"
-            title="Drag to reorder"
-          >&#8942;&#8942;</span>
+          {% if can_reorder %}
+            <span
+              class="drag-handle text-body-secondary user-select-none"
+              aria-hidden="true"
+              title="Drag to reorder"
+            >&#8942;&#8942;</span>
+          {% endif %}
 
           <form
             method="post"
@@ -163,13 +215,70 @@
 {% else %}
   <div class="card shadow-sm">
     <div class="card-body text-center py-5">
-      <h2 class="h5 mb-2">This list is empty</h2>
-      <p class="text-body-secondary mb-0">
-        Add your first task above to get started.
-      </p>
+      {% if status_filter == 'open' and todo_list.total_count > 0 %}
+        <h2 class="h5 mb-2">No open tasks</h2>
+        <p class="text-body-secondary mb-0">
+          Everything in this list is completed.
+        </p>
+      {% elif status_filter == 'done' and todo_list.total_count > 0 %}
+        <h2 class="h5 mb-2">No completed tasks yet</h2>
+        <p class="text-body-secondary mb-0">
+          Mark a task done to see it here.
+        </p>
+      {% else %}
+        <h2 class="h5 mb-2">This list is empty</h2>
+        <p class="text-body-secondary mb-0">
+          Add your first task above to get started.
+        </p>
+      {% endif %}
     </div>
   </div>
 {% endif %}
+
+<div
+  class="modal fade"
+  id="clearCompletedModal"
+  tabindex="-1"
+  aria-labelledby="clearCompletedModalLabel"
+  aria-hidden="true"
+>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="clearCompletedModalLabel">Clear completed tasks</h2>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+          aria-label="Close"
+        ></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">
+          Remove all completed tasks from <strong>{{ todo_list.name }}</strong>?
+          Open tasks will remain untouched.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button
+          type="button"
+          class="btn btn-outline-secondary"
+          data-bs-dismiss="modal"
+        >
+          Cancel
+        </button>
+        <form
+          method="post"
+          action="{% url 'list_clear_completed' todo_list.pk %}"
+          class="m-0"
+        >
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Clear Completed</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div
   class="modal fade"

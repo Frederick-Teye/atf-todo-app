@@ -23,6 +23,22 @@
       const label = totalCount === 1 ? "item" : "items";
       totalText.textContent = `(${totalCount} ${label})`;
     }
+    if (typeof openCount === "number" && typeof totalCount === "number") {
+      const doneCount = Math.max(0, totalCount - openCount);
+      const allEl = document.getElementById("filter-all-count");
+      const openEl = document.getElementById("filter-open-count");
+      const doneEl = document.getElementById("filter-done-count");
+      const clearCountEl = document.getElementById("clear-completed-count");
+      const clearBtn = document.getElementById("clear-completed-btn");
+
+      if (allEl) allEl.textContent = String(totalCount);
+      if (openEl) openEl.textContent = String(openCount);
+      if (doneEl) doneEl.textContent = String(doneCount);
+      if (clearCountEl) clearCountEl.textContent = String(doneCount);
+      if (clearBtn) {
+        clearBtn.classList.toggle("d-none", doneCount === 0);
+      }
+    }
   }
 
   function showAlert(message) {
@@ -53,7 +69,7 @@
     if (!listEl) return;
 
     const reorderUrl = listEl.dataset.reorderUrl;
-    if (!reorderUrl) return;
+    if (!reorderUrl || listEl.dataset.reorderEnabled === "false") return;
 
     const DRAG_THRESHOLD_PX = 4;
 
@@ -451,6 +467,18 @@
         }
 
         updateCounts(data.open_count, data.total_count);
+
+        const activeFilter = listEl.dataset.statusFilter || "all";
+        if (
+          itemEl &&
+          ((activeFilter === "open" && isDone) ||
+            (activeFilter === "done" && !isDone))
+        ) {
+          itemEl.remove();
+          if (listEl.querySelectorAll(".todo-item").length === 0) {
+            window.location.reload();
+          }
+        }
       } catch (_err) {
         showAlert("Network error while updating task status. Please try again.");
       } finally {
@@ -514,7 +542,7 @@
         updateCounts(data.open_count, data.total_count);
         announceStatus("Task deleted.");
 
-        if (data.total_count === 0) {
+        if (listEl.querySelectorAll(".todo-item").length === 0) {
           window.location.reload();
         }
       } catch (_err) {

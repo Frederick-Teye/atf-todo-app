@@ -95,10 +95,20 @@ def list_create(request: HttpRequest) -> HttpResponse:
 @require_GET
 def list_detail(request: HttpRequest, pk: int) -> HttpResponse:
     todo_list = get_object_or_404(_user_lists_queryset(request.user), pk=pk)
+    status_filter = request.GET.get("filter", "all").strip().lower()
+    if status_filter not in {"all", "open", "done"}:
+        status_filter = "all"
+
     items = TodoItem.objects.filter(
         todo_list=todo_list,
         todo_list__owner=request.user,
     )
+    if status_filter == "open":
+        items = items.filter(is_done=False)
+    elif status_filter == "done":
+        items = items.filter(is_done=True)
+
+    done_count = max(0, todo_list.total_count - todo_list.open_count)
     item_form = TodoItemForm()
     return render(
         request,
@@ -107,6 +117,9 @@ def list_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "todo_list": todo_list,
             "items": items,
             "item_form": item_form,
+            "status_filter": status_filter,
+            "done_count": done_count,
+            "can_reorder": status_filter == "all",
         },
     )
 
@@ -156,6 +169,36 @@ def list_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 @login_required
 @require_POST
+def list_clear_completed(request: HttpRequest, pk: int) -> HttpResponse:
+    todo_list = get_object_or_404(TodoList, pk=pk, owner=request.user)
+    with transaction.atomic():
+        deleted_count, _ = TodoItem.objects.filter(
+            todo_list=todo_list,
+            todo_list__owner=request.user,
+            is_done=True,
+        ).delete()
+
+        remaining_items = list(
+            TodoItem.objects.filter(
+                todo_list=todo_list,
+                todo_list__owner=request.user,
+            ).only("id", "position")
+        )
+        for idx, item in enumerate(remaining_items):
+            item.position = idx
+        if remaining_items:
+            TodoItem.objects.bulk_update(remaining_items, ["position"])
+
+    if deleted_count:
+        label = "task" if deleted_count == 1 else "tasks"
+        messages.success(request, f"Cleared {deleted_count} completed {label}.")
+    else:
+        messages.info(request, "No completed tasks to clear.")
+    return redirect("list_detail", pk=todo_list.pk)
+
+
+@login_required
+@require_POST
 def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
     todo_list = get_object_or_404(_user_lists_queryset(request.user), pk=list_pk)
     form = TodoItemForm(request.POST)
@@ -180,6 +223,7 @@ def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
         todo_list=todo_list,
         todo_list__owner=request.user,
     )
+    done_count = max(0, todo_list.total_count - todo_list.open_count)
     return render(
         request,
         "todos/list_detail.html",
@@ -187,6 +231,9 @@ def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
             "todo_list": todo_list,
             "items": items,
             "item_form": form,
+            "status_filter": "all",
+            "done_count": done_count,
+            "can_reorder": True,
         },
         status=400,
     )
