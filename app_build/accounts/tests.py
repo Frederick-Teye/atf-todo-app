@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from .models import User as CustomUser
@@ -45,6 +45,24 @@ class AccountsAuthTests(TestCase):
         self.assertEqual(dash_resp.status_code, 200)
         self.assertContains(dash_resp, "new_user")
 
+    def test_signup_rejects_duplicate_username(self):
+        response = self.client.post(
+            reverse("signup"),
+            {
+                "username": "alice",
+                "password1": "VerySecurePass456!",
+                "password2": "VerySecurePass456!",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "is-invalid")
+        self.assertEqual(User.objects.filter(username="alice").count(), 1)
+
+    def test_authenticated_user_redirected_from_signup(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("signup"))
+        self.assertRedirects(response, reverse("list_index"))
+
     def test_invalid_login_shows_clear_error(self):
         response = self.client.post(
             reverse("login"),
@@ -61,3 +79,20 @@ class AccountsAuthTests(TestCase):
         post_logout = self.client.post(reverse("logout"))
         self.assertRedirects(post_logout, reverse("login"))
         self.assertEqual(self.client.get(reverse("list_index")).status_code, 302)
+
+    def test_signup_and_logout_enforce_csrf(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        signup_resp = csrf_client.post(
+            reverse("signup"),
+            {
+                "username": "csrf_user",
+                "password1": "VerySecurePass456!",
+                "password2": "VerySecurePass456!",
+            },
+        )
+        self.assertEqual(signup_resp.status_code, 403)
+        self.assertFalse(User.objects.filter(username="csrf_user").exists())
+
+        csrf_client.force_login(self.user)
+        logout_resp = csrf_client.post(reverse("logout"))
+        self.assertEqual(logout_resp.status_code, 403)

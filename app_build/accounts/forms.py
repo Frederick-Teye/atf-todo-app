@@ -1,32 +1,12 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from config.forms import BootstrapFormMixin
+
 User = get_user_model()
 
 
-class BootstrapAuthFormMixin:
-    """Apply Bootstrap 5 form-control styling and validation classes."""
-
-    def _apply_bootstrap_classes(self) -> None:
-        for field in self.fields.values():
-            existing = field.widget.attrs.get("class", "")
-            classes = existing.split()
-            if "form-control" not in classes:
-                classes.append("form-control")
-            field.widget.attrs["class"] = " ".join(classes)
-
-    def full_clean(self) -> None:
-        super().full_clean()
-        for name, field in self.fields.items():
-            if name in self.errors:
-                existing = field.widget.attrs.get("class", "")
-                classes = existing.split()
-                if "is-invalid" not in classes:
-                    classes.append("is-invalid")
-                field.widget.attrs["class"] = " ".join(classes)
-
-
-class SignUpForm(BootstrapAuthFormMixin, UserCreationForm):
+class SignUpForm(BootstrapFormMixin, UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("username",)
@@ -58,7 +38,7 @@ class SignUpForm(BootstrapAuthFormMixin, UserCreationForm):
         self._apply_bootstrap_classes()
 
 
-class LoginForm(BootstrapAuthFormMixin, AuthenticationForm):
+class LoginForm(BootstrapFormMixin, AuthenticationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["username"].label = "Username"

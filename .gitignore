@@ -8,4 +8,3 @@ venv/
 staticfiles/
 .DS_Store
 .agents/
-migrations/
