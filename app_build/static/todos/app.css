@@ -1,0 +1,38 @@
+.todo-item {
+  transition: background-color 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.todo-item.dragging {
+  opacity: 0.45;
+  background-color: var(--bs-light);
+}
+
+.todo-item.drag-over {
+  border-top: 3px solid var(--bs-primary);
+}
+
+.drag-handle {
+  cursor: grab;
+  font-size: 1.1rem;
+  line-height: 1;
+  letter-spacing: -2px;
+}
+
+.todo-item.dragging .drag-handle {
+  cursor: grabbing;
+}
+
+.todo-check-btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.min-w-0 {
+  min-width: 0;
+}

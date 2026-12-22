@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Delete {{ todo_list.name }} — To-Do Lists{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <div class="card border-danger shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 text-danger mb-3">Confirm list deletion</h1>
+        <p>
+          Are you sure you want to permanently delete
+          <strong>{{ todo_list.name }}</strong> and its
+          <strong>{{ todo_list.total_count }}</strong>
+          {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}?
+          This action cannot be undone.
+        </p>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+          <form method="post" action="{% url 'list_delete' todo_list.pk %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Confirm Delete</button>
+          </form>
+          <a href="{% url 'list_detail' todo_list.pk %}" class="btn btn-outline-secondary">
+            Cancel
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

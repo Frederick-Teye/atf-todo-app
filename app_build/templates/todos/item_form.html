@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Task — {{ todo_list.name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1">Edit Task</h1>
+        <p class="text-body-secondary small mb-3">List: {{ todo_list.name }}</p>
+
+        <form
+          method="post"
+          action="{% url 'item_edit' todo_list.pk item.pk %}"
+          novalidate
+        >
+          {% csrf_token %}
+
+          <div class="mb-3">
+            <label for="{{ form.title.id_for_label }}" class="form-label">
+              {{ form.title.label }}
+            </label>
+            {{ form.title }}
+            {% for error in form.title.errors %}
+              <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Save Task</button>
+            <a href="{% url 'list_detail' todo_list.pk %}" class="btn btn-outline-secondary">
+              Cancel
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

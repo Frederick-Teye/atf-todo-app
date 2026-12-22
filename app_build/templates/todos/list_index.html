@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}My Lists — To-Do Lists{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-4">
+  <div>
+    <h1 class="h2 mb-1">My To-Do Lists</h1>
+    <p class="text-body-secondary mb-0">
+      Organize tasks across lists and drag items to prioritize them.
+    </p>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form method="post" action="{% url 'list_create' %}" class="row g-2 align-items-start" novalidate>
+      {% csrf_token %}
+      <div class="col-12 col-md-9">
+        <label for="{{ form.name.id_for_label }}" class="form-label visually-hidden">
+          {{ form.name.label }}
+        </label>
+        {{ form.name }}
+        {% for error in form.name.errors %}
+          <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+      </div>
+      <div class="col-12 col-md-3 d-grid">
+        <button type="submit" class="btn btn-primary">Create List</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if lists %}
+  <div class="row g-3">
+    {% for todo_list in lists %}
+      <div class="col-12 col-md-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body d-flex flex-column">
+            <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+              <h2 class="h5 card-title mb-0 text-break">
+                <a
+                  href="{% url 'list_detail' todo_list.pk %}"
+                  class="text-decoration-none link-dark stretched-link-title"
+                >
+                  {{ todo_list.name }}
+                </a>
+              </h2>
+              <span class="badge text-bg-primary flex-shrink-0">
+                {{ todo_list.open_count }} open
+              </span>
+            </div>
+
+            <p class="text-body-secondary small mb-3">
+              {{ todo_list.total_count }}
+              {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}
+              total
+            </p>
+
+            <div class="mt-auto d-flex flex-wrap gap-2">
+              <a
+                href="{% url 'list_detail' todo_list.pk %}"
+                class="btn btn-sm btn-primary"
+              >
+                Open
+              </a>
+              <a
+                href="{% url 'list_edit' todo_list.pk %}"
+                class="btn btn-sm btn-outline-secondary"
+                aria-label="Rename list '{{ todo_list.name }}'"
+              >
+                Rename
+              </a>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-danger ms-auto"
+                data-bs-toggle="modal"
+                data-bs-target="#deleteListModal-{{ todo_list.pk }}"
+                aria-label="Delete list '{{ todo_list.name }}'"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="modal fade"
+        id="deleteListModal-{{ todo_list.pk }}"
+        tabindex="-1"
+        aria-labelledby="deleteListModalLabel-{{ todo_list.pk }}"
+        aria-hidden="true"
+      >
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h3 class="modal-title h5" id="deleteListModalLabel-{{ todo_list.pk }}">
+                Confirm list deletion
+              </h3>
+              <button
+                type="button"
+                class="btn-close"
+                data-bs-dismiss="modal"
+                aria-label="Close"
+              ></button>
+            </div>
+            <div class="modal-body">
+              <p class="mb-0">
+                Delete <strong>{{ todo_list.name }}</strong> and its
+                <strong>{{ todo_list.total_count }}</strong>
+                {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}?
+                This action cannot be undone.
+              </p>
+            </div>
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                data-bs-dismiss="modal"
+              >
+                Cancel
+              </button>
+              <form method="post" action="{% url 'list_delete' todo_list.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">Confirm Delete</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card shadow-sm">
+    <div class="card-body text-center py-5">
+      <h2 class="h5 mb-2">No lists yet</h2>
+      <p class="text-body-secondary mb-0">
+        Create your first to-do list above to start tracking tasks.
+      </p>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

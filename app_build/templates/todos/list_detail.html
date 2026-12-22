@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ todo_list.name }} — To-Do Lists{% endblock %}
+
+{% block content %}
+<nav aria-label="Breadcrumb" class="mb-3">
+  <ol class="breadcrumb mb-0">
+    <li class="breadcrumb-item"><a href="{% url 'list_index' %}">My Lists</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ todo_list.name }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <h1 class="h2 mb-0 text-break">{{ todo_list.name }}</h1>
+    <span id="open-count-badge" class="badge text-bg-primary fs-6">
+      {{ todo_list.open_count }} open
+    </span>
+    <span id="total-count-text" class="text-body-secondary small">
+      ({{ todo_list.total_count }}
+      {% if todo_list.total_count == 1 %}item{% else %}items{% endif %})
+    </span>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'list_edit' todo_list.pk %}" class="btn btn-outline-secondary btn-sm">
+      Rename List
+    </a>
+    <button
+      type="button"
+      class="btn btn-outline-danger btn-sm"
+      data-bs-toggle="modal"
+      data-bs-target="#deleteListModal"
+    >
+      Delete List
+    </button>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form
+      method="post"
+      action="{% url 'item_create' todo_list.pk %}"
+      class="row g-2 align-items-start"
+      novalidate
+    >
+      {% csrf_token %}
+      <div class="col-12 col-md-9">
+        <label for="{{ item_form.title.id_for_label }}" class="form-label visually-hidden">
+          {{ item_form.title.label }}
+        </label>
+        {{ item_form.title }}
+        {% for error in item_form.title.errors %}
+          <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+      </div>
+      <div class="col-12 col-md-3 d-grid">
+        <button type="submit" class="btn btn-primary">Add Task</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="reorder-alert" class="alert alert-danger d-none" role="alert"></div>
+<div id="reorder-status" class="visually-hidden" aria-live="polite"></div>
+
+{% if items %}
+  <p class="text-body-secondary small mb-2">
+    Drag tasks to reprioritize them. Dragging updates priority order only and never marks tasks complete.
+  </p>
+
+  <ul
+    id="todo-items-list"
+    class="list-group shadow-sm"
+    data-reorder-url="{% url 'list_reorder' todo_list.pk %}"
+  >
+    {% for item in items %}
+      <li
+        class="list-group-item d-flex align-items-center justify-content-between gap-2 todo-item{% if item.is_done %} todo-item-done{% endif %}"
+        draggable="true"
+        data-item-id="{{ item.id }}"
+      >
+        <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+          <span
+            class="drag-handle text-body-secondary user-select-none px-1"
+            aria-hidden="true"
+            title="Drag to reorder"
+          >&#8942;&#8942;</span>
+
+          <form
+            method="post"
+            action="{% url 'item_toggle' todo_list.pk item.pk %}"
+            class="d-inline-flex align-items-center m-0 toggle-item-form"
+          >
+            {% csrf_token %}
+            <button
+              type="submit"
+              class="btn btn-sm todo-check-btn {% if item.is_done %}btn-success{% else %}btn-outline-secondary{% endif %}"
+              aria-pressed="{% if item.is_done %}true{% else %}false{% endif %}"
+              aria-label="Mark '{{ item.title }}' as {% if item.is_done %}incomplete{% else %}complete{% endif %}"
+              data-item-title="{{ item.title }}"
+            >
+              <span class="todo-check-icon" aria-hidden="true">
+                {% if item.is_done %}&#10003;{% else %}&nbsp;{% endif %}
+              </span>
+            </button>
+          </form>
+
+          <span
+            class="todo-item-title text-break{% if item.is_done %} text-decoration-line-through text-body-secondary{% endif %}"
+          >
+            {{ item.title }}
+          </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+          <a
+            href="{% url 'item_edit' todo_list.pk item.pk %}"
+            class="btn btn-outline-secondary btn-sm"
+            aria-label="Edit '{{ item.title }}'"
+          >
+            Edit
+          </a>
+          <form
+            method="post"
+            action="{% url 'item_delete' todo_list.pk item.pk %}"
+            class="d-inline m-0"
+          >
+            {% csrf_token %}
+            <button
+              type="submit"
+              class="btn btn-outline-danger btn-sm"
+              aria-label="Delete '{{ item.title }}'"
+            >
+              Delete
+            </button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <div class="card shadow-sm">
+    <div class="card-body text-center py-5">
+      <h2 class="h5 mb-2">This list is empty</h2>
+      <p class="text-body-secondary mb-0">
+        Add your first task above to get started.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+<div
+  class="modal fade"
+  id="deleteListModal"
+  tabindex="-1"
+  aria-labelledby="deleteListModalLabel"
+  aria-hidden="true"
+>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="deleteListModalLabel">Confirm list deletion</h2>
+        <button
+          type="button"
+          class="btn-close"
+          data-bs-dismiss="modal"
+          aria-label="Close"
+        ></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">
+          Delete <strong>{{ todo_list.name }}</strong> and its
+          <strong>{{ todo_list.total_count }}</strong>
+          {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}?
+          This action cannot be undone.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button
+          type="button"
+          class="btn btn-outline-secondary"
+          data-bs-dismiss="modal"
+        >
+          Cancel
+        </button>
+        <form method="post" action="{% url 'list_delete' todo_list.pk %}" class="m-0">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Confirm Delete</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{% static 'todos/dnd.js' %}"></script>
+{% endblock %}
