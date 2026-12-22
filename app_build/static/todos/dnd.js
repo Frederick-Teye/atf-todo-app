@@ -48,6 +48,22 @@
     }, 50);
   }
 
+  function syncMoveButtons() {
+    const listEl = document.getElementById("todo-items-list");
+    if (!listEl) return;
+    const items = Array.from(listEl.querySelectorAll(".todo-item"));
+    items.forEach((item, index) => {
+      const upBtn = item.querySelector(".move-item-up-btn");
+      const downBtn = item.querySelector(".move-item-down-btn");
+      if (upBtn) {
+        upBtn.disabled = index === 0;
+      }
+      if (downBtn) {
+        downBtn.disabled = index === items.length - 1;
+      }
+    });
+  }
+
   function initDragAndDrop() {
     const listEl = document.getElementById("todo-items-list");
     if (!listEl) return;
@@ -61,6 +77,11 @@
     let isSaving = false;
     let suppressDrag = false;
 
+    let touchDraggedItem = null;
+    let touchSnapshot = [];
+    let activePointerId = null;
+    let activeHandle = null;
+
     function getOrderedItems() {
       return Array.from(listEl.querySelectorAll(".todo-item"));
     }
@@ -73,24 +94,188 @@
       elements.forEach((el) => {
         listEl.appendChild(el);
       });
+      syncMoveButtons();
     }
 
     function clearDragOverHighlights() {
       getOrderedItems().forEach((el) => el.classList.remove("drag-over"));
     }
 
+    async function persistOrder(snapshot) {
+      const currentOrder = getOrderedItems();
+      const prevIds = getOrderedIds(snapshot);
+      const nextIds = getOrderedIds(currentOrder);
+
+      const orderChanged =
+        prevIds.length === nextIds.length &&
+        prevIds.some((id, idx) => id !== nextIds[idx]);
+
+      if (!orderChanged) {
+        syncMoveButtons();
+        return;
+      }
+
+      isSaving = true;
+      clearAlert();
+
+      try {
+        const response = await fetch(reorderUrl, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCsrfToken(),
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ ordered_ids: nextIds }),
+        });
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch (_err) {
+          data = null;
+        }
+
+        if (!response.ok || !data || data.status !== "ok") {
+          restoreOrder(snapshot);
+          const errorMessage =
+            (data && data.error) ||
+            "Could not save the new task order. Previous order restored.";
+          showAlert(errorMessage);
+          announceStatus(errorMessage);
+          return;
+        }
+
+        syncMoveButtons();
+        updateCounts(data.open_count, data.total_count);
+        announceStatus("Task priority order saved.");
+      } catch (_err) {
+        restoreOrder(snapshot);
+        const message =
+          "Network error while saving task order. Previous order restored.";
+        showAlert(message);
+        announceStatus(message);
+      } finally {
+        isSaving = false;
+      }
+    }
+
+    // --- Desktop mouse HTML5 Drag-and-Drop ---
     listEl.addEventListener("pointerdown", (event) => {
       const interactive = event.target.closest("button, a, input, textarea, select");
       suppressDrag = Boolean(interactive);
+
+      // Touch / pen drag initiated on the drag handle
+      if (event.pointerType !== "mouse") {
+        const handle = event.target.closest(".drag-handle");
+        const item = handle ? handle.closest(".todo-item") : null;
+        if (!handle || !item || isSaving || touchDraggedItem) return;
+
+        event.preventDefault();
+        suppressDrag = true;
+        touchDraggedItem = item;
+        touchSnapshot = getOrderedItems();
+        activePointerId = event.pointerId;
+        activeHandle = handle;
+
+        item.classList.add("dragging", "touch-dragging");
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch (_err) {
+          // Ignore if pointer capture is unsupported in emulated environments
+        }
+      }
     });
 
     listEl.addEventListener("pointerup", () => {
+      if (!touchDraggedItem) {
+        suppressDrag = false;
+      }
+    });
+
+    window.addEventListener("pointermove", (event) => {
+      if (!touchDraggedItem || event.pointerId !== activePointerId) return;
+      event.preventDefault();
+
+      const items = getOrderedItems();
+      if (items.length < 2) return;
+
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      if (firstItem !== touchDraggedItem && event.clientY < firstItem.getBoundingClientRect().top) {
+        firstItem.before(touchDraggedItem);
+        syncMoveButtons();
+        return;
+      }
+      if (lastItem !== touchDraggedItem && event.clientY > lastItem.getBoundingClientRect().bottom) {
+        lastItem.after(touchDraggedItem);
+        syncMoveButtons();
+        return;
+      }
+
+      for (const sibling of items) {
+        if (sibling === touchDraggedItem) continue;
+        const rect = sibling.getBoundingClientRect();
+        const midpoint = rect.top + rect.height / 2;
+        if (event.clientY >= rect.top && event.clientY <= rect.bottom) {
+          if (event.clientY < midpoint) {
+            sibling.before(touchDraggedItem);
+          } else {
+            sibling.after(touchDraggedItem);
+          }
+          syncMoveButtons();
+          break;
+        }
+      }
+    });
+
+    async function finishTouchDrag(cancelled) {
+      if (!touchDraggedItem) return;
+
+      const item = touchDraggedItem;
+      const snapshot = touchSnapshot.slice();
+      const pointerId = activePointerId;
+      const handle = activeHandle;
+
+      touchDraggedItem = null;
+      touchSnapshot = [];
+      activePointerId = null;
+      activeHandle = null;
       suppressDrag = false;
+
+      item.classList.remove("dragging", "touch-dragging");
+      if (handle && pointerId !== null) {
+        try {
+          handle.releasePointerCapture(pointerId);
+        } catch (_err) {
+          // Ignore if already released
+        }
+      }
+
+      if (cancelled) {
+        restoreOrder(snapshot);
+        return;
+      }
+
+      await persistOrder(snapshot);
+    }
+
+    window.addEventListener("pointerup", (event) => {
+      if (touchDraggedItem && event.pointerId === activePointerId) {
+        finishTouchDrag(false);
+      }
+    });
+
+    window.addEventListener("pointercancel", (event) => {
+      if (touchDraggedItem && event.pointerId === activePointerId) {
+        finishTouchDrag(true);
+      }
     });
 
     listEl.addEventListener("dragstart", (event) => {
       const item = event.target.closest(".todo-item");
-      if (!item || isSaving || suppressDrag) {
+      if (!item || isSaving || suppressDrag || touchDraggedItem) {
         event.preventDefault();
         return;
       }
@@ -148,63 +333,46 @@
         return;
       }
 
-      const currentOrder = getOrderedItems();
-      const prevIds = getOrderedIds(previousOrder);
-      const nextIds = getOrderedIds(currentOrder);
+      await persistOrder(previousOrder.slice());
+    });
 
-      const orderChanged =
-        prevIds.length === nextIds.length &&
-        prevIds.some((id, idx) => id !== nextIds[idx]);
+    // --- One-tap & keyboard Move Up / Move Down buttons ---
+    listEl.addEventListener("click", async (event) => {
+      const moveBtn = event.target.closest(".move-item-up-btn, .move-item-down-btn");
+      if (!moveBtn || moveBtn.disabled || isSaving) return;
 
-      if (!orderChanged) {
-        return;
+      const item = moveBtn.closest(".todo-item");
+      if (!item) return;
+
+      const isUp = moveBtn.classList.contains("move-item-up-btn");
+      const targetSibling = isUp
+        ? item.previousElementSibling
+        : item.nextElementSibling;
+      if (!targetSibling || !targetSibling.classList.contains("todo-item")) return;
+
+      const snapshot = getOrderedItems();
+      if (isUp) {
+        targetSibling.before(item);
+      } else {
+        targetSibling.after(item);
       }
 
-      const snapshot = previousOrder.slice();
-      isSaving = true;
-      clearAlert();
+      syncMoveButtons();
+      await persistOrder(snapshot);
 
-      try {
-        const response = await fetch(reorderUrl, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRFToken": getCsrfToken(),
-            Accept: "application/json",
-          },
-          body: JSON.stringify({ ordered_ids: nextIds }),
-        });
-
-        let data = null;
-        try {
-          data = await response.json();
-        } catch (_err) {
-          data = null;
+      if (!moveBtn.disabled) {
+        moveBtn.focus();
+      } else {
+        const fallbackBtn = item.querySelector(
+          isUp ? ".move-item-down-btn" : ".move-item-up-btn"
+        );
+        if (fallbackBtn && !fallbackBtn.disabled) {
+          fallbackBtn.focus();
         }
-
-        if (!response.ok || !data || data.status !== "ok") {
-          restoreOrder(snapshot);
-          const errorMessage =
-            (data && data.error) ||
-            "Could not save the new task order. Previous order restored.";
-          showAlert(errorMessage);
-          announceStatus(errorMessage);
-          return;
-        }
-
-        updateCounts(data.open_count, data.total_count);
-        announceStatus("Task priority order saved.");
-      } catch (_err) {
-        restoreOrder(snapshot);
-        const message =
-          "Network error while saving task order. Previous order restored.";
-        showAlert(message);
-        announceStatus(message);
-      } finally {
-        isSaving = false;
       }
     });
+
+    syncMoveButtons();
   }
 
   function initCompletionToggles() {
@@ -333,6 +501,7 @@
         if (itemEl) {
           itemEl.remove();
         }
+        syncMoveButtons();
         updateCounts(data.open_count, data.total_count);
         announceStatus("Task deleted.");
 

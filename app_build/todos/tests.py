@@ -427,6 +427,18 @@ class DragAndDropReorderTests(TestCase):
         self.assertEqual(with_csrf.status_code, 200)
         self.assertEqual(with_csrf.json()["status"], "ok")
 
+    def test_list_detail_renders_accessible_mobile_move_controls(self):
+        response = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+
+        self.assertIn("move-item-up-btn", html)
+        self.assertIn("move-item-down-btn", html)
+        self.assertIn("Move 'A' up", html)
+        self.assertIn("Move 'C' down", html)
+        # First item's Move Up and last item's Move Down are rendered disabled
+        self.assertEqual(html.count("disabled"), 2)
+
 
 class InputSanitizationTests(TestCase):
     def setUp(self):
