@@ -3,9 +3,6 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path("accounts/signup/", views.signup_view, name="signup"),
-    path("accounts/login/", views.CustomLoginView.as_view(), name="login"),
-    path("accounts/logout/", views.CustomLogoutView.as_view(), name="logout"),
     path("", views.list_index, name="list_index"),
     path("lists/create/", views.list_create, name="list_create"),
     path("lists/<int:pk>/", views.list_detail, name="list_detail"),

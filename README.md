@@ -41,8 +41,9 @@ atf-todo-app/
 └── app_build/                   # Runnable Django project
     ├── manage.py
     ├── config/                  # settings.py, urls.py, wsgi.py
-    ├── todos/                   # models, forms, views, urls, migrations, tests
-    ├── templates/               # Bootstrap 5.3 templates
+    ├── accounts/                # custom User(AbstractUser), auth forms/views/urls/admin/tests
+    ├── todos/                   # TodoList & TodoItem models, forms, views, urls, tests
+    ├── templates/               # Bootstrap 5.3 templates (base, accounts/, todos/)
     └── static/todos/            # app.css, dnd.js
 ```
 
@@ -87,7 +88,7 @@ Visit `http://127.0.0.1:8000/` and sign up or log in.
 
 ### 4. Run the automated test suite
 ```bash
-python app_build/manage.py test todos -v 2
+python app_build/manage.py test accounts todos -v 2
 ```
 
 ---

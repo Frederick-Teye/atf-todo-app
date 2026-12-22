@@ -3,16 +3,14 @@ from __future__ import annotations
 import json
 
 from django.contrib import messages
-from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import LoginForm, SignUpForm, TodoItemForm, TodoListForm
+from .forms import TodoItemForm, TodoListForm
 from .models import TodoItem, TodoList
 
 
@@ -45,36 +43,6 @@ def _wants_json(request: HttpRequest) -> bool:
         "application/json" in accept
         or request.headers.get("X-Requested-With") == "XMLHttpRequest"
     )
-
-
-class CustomLoginView(LoginView):
-    template_name = "registration/login.html"
-    authentication_form = LoginForm
-    redirect_authenticated_user = True
-
-
-class CustomLogoutView(LogoutView):
-    def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
-        messages.info(request, "You have been logged out.")
-        return super().post(request, *args, **kwargs)
-
-
-@require_http_methods(["GET", "POST"])
-def signup_view(request: HttpRequest) -> HttpResponse:
-    if request.user.is_authenticated:
-        return redirect("list_index")
-
-    if request.method == "POST":
-        form = SignUpForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user)
-            messages.success(request, f"Welcome, {user.username}! Your account is ready.")
-            return redirect("list_index")
-    else:
-        form = SignUpForm()
-
-    return render(request, "registration/signup.html", {"form": form})
 
 
 @login_required
