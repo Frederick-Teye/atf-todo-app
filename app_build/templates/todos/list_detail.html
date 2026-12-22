@@ -126,7 +126,7 @@
           <form
             method="post"
             action="{% url 'item_delete' todo_list.pk item.pk %}"
-            class="d-inline m-0"
+            class="d-inline m-0 delete-item-form"
           >
             {% csrf_token %}
             <button

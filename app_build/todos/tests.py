@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from config.sanitizers import sanitize_plain_text
+
 from .models import TodoItem, TodoList
 
 User = get_user_model()
@@ -424,3 +426,182 @@ class DragAndDropReorderTests(TestCase):
         )
         self.assertEqual(with_csrf.status_code, 200)
         self.assertEqual(with_csrf.json()["status"], "ok")
+
+
+class InputSanitizationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="frank", password="StrongPassword123!"
+        )
+        self.client.force_login(self.user)
+
+    def test_plain_text_preserves_special_chars_without_double_escaping(self):
+        self.client.post(reverse("list_create"), {"name": "R&D < $500"})
+        todo_list = TodoList.objects.get(owner=self.user)
+        self.assertEqual(todo_list.name, "R&D < $500")
+
+        self.client.post(
+            reverse("item_create", args=[todo_list.pk]),
+            {"title": 'Buy milk & eggs "today" > 2L'},
+        )
+        item = TodoItem.objects.get(todo_list=todo_list)
+        self.assertEqual(item.title, 'Buy milk & eggs "today" > 2L')
+
+        # Rendered HTML escapes once (no double-escaping like &amp;amp;)
+        detail_resp = self.client.get(reverse("list_detail", args=[todo_list.pk]))
+        self.assertContains(detail_resp, "R&amp;D &lt; $500", html=False)
+        self.assertNotContains(detail_resp, "&amp;amp;")
+
+    def test_strips_html_scripts_comments_and_entity_encoded_payloads(self):
+        self.client.post(
+            reverse("list_create"),
+            {"name": "<script>alert(1)</script>Work List"},
+        )
+        todo_list = TodoList.objects.get(owner=self.user)
+        self.assertEqual(todo_list.name, "Work List")
+
+        self.client.post(
+            reverse("list_edit", args=[todo_list.pk]),
+            {"name": "<!-- hidden --><b>Renamed</b> List"},
+        )
+        todo_list.refresh_from_db()
+        self.assertEqual(todo_list.name, "Renamed List")
+
+        self.client.post(
+            reverse("item_create", args=[todo_list.pk]),
+            {"title": "<b>Urgent</b> <img src=x onerror=alert(1)> call Bob"},
+        )
+        item = TodoItem.objects.get(todo_list=todo_list)
+        self.assertEqual(item.title, "Urgent call Bob")
+
+        self.client.post(
+            reverse("item_edit", args=[todo_list.pk, item.pk]),
+            {"title": "&lt;script&gt;alert(1)&lt;/script&gt;Clean title"},
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Clean title")
+
+    def test_rejects_html_only_payloads_with_400(self):
+        bad_list = self.client.post(
+            reverse("list_create"), {"name": "<script>alert(1)</script>"}
+        )
+        self.assertEqual(bad_list.status_code, 400)
+        self.assertEqual(TodoList.objects.count(), 0)
+
+        todo_list = TodoList.objects.create(owner=self.user, name="Valid")
+        bad_item = self.client.post(
+            reverse("item_create", args=[todo_list.pk]),
+            {"title": "<img src=x onerror=alert(1)>"},
+        )
+        self.assertEqual(bad_item.status_code, 400)
+        self.assertEqual(TodoItem.objects.count(), 0)
+
+    def test_normalizes_control_characters_and_rejects_null_bytes(self):
+        todo_list = TodoList.objects.create(owner=self.user, name="Notes")
+
+        # Django's ProhibitNullCharactersValidator rejects raw null bytes with 400
+        null_resp = self.client.post(
+            reverse("item_create", args=[todo_list.pk]),
+            {"title": "Line 1\x00Line 2"},
+        )
+        self.assertEqual(null_resp.status_code, 400)
+        self.assertEqual(TodoItem.objects.count(), 0)
+
+        # Direct sanitizer call also strips null bytes + control chars
+        self.assertEqual(sanitize_plain_text("Line 1\x00\n\tLine 2"), "Line 1 Line 2")
+
+        # Non-null control characters / newlines / tabs normalize cleanly via form
+        ctrl_resp = self.client.post(
+            reverse("item_create", args=[todo_list.pk]),
+            {"title": "Line 1\n\t\x07Line 2"},
+        )
+        self.assertRedirects(ctrl_resp, reverse("list_detail", args=[todo_list.pk]))
+        item = TodoItem.objects.get(todo_list=todo_list)
+        self.assertEqual(item.title, "Line 1 Line 2")
+
+
+class HttpDeleteMethodTests(TestCase):
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="grace", password="StrongPassword123!"
+        )
+        self.bob = User.objects.create_user(
+            username="heidi", password="StrongPassword123!"
+        )
+        self.alice_list = TodoList.objects.create(owner=self.alice, name="Alice List")
+        self.alice_other_list = TodoList.objects.create(
+            owner=self.alice, name="Alice Other"
+        )
+        self.item_1 = TodoItem.objects.create(
+            todo_list=self.alice_list, title="Open task", position=0, is_done=False
+        )
+        self.item_2 = TodoItem.objects.create(
+            todo_list=self.alice_list, title="Done task", position=1, is_done=True
+        )
+        self.other_item = TodoItem.objects.create(
+            todo_list=self.alice_other_list, title="Other", position=0, is_done=False
+        )
+
+    def test_item_delete_accepts_http_delete_with_csrf_and_returns_json(self):
+        url = reverse("item_delete", args=[self.alice_list.pk, self.item_1.pk])
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.alice)
+
+        # Missing CSRF token -> 403
+        no_csrf = csrf_client.delete(url)
+        self.assertEqual(no_csrf.status_code, 403)
+        self.assertTrue(TodoItem.objects.filter(pk=self.item_1.pk).exists())
+
+        # Valid CSRF header -> 200 JSON with updated counts
+        csrf_client.get(reverse("list_detail", args=[self.alice_list.pk]))
+        csrf_token = csrf_client.cookies["csrftoken"].value
+        resp = csrf_client.delete(
+            url,
+            HTTP_X_CSRFTOKEN=csrf_token,
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp.json(),
+            {"deleted_id": self.item_1.pk, "open_count": 0, "total_count": 1},
+        )
+        self.assertFalse(TodoItem.objects.filter(pk=self.item_1.pk).exists())
+
+    def test_unauthenticated_item_delete_returns_401_json_for_delete_and_redirects_for_post(
+        self,
+    ):
+        url = reverse("item_delete", args=[self.alice_list.pk, self.item_1.pk])
+
+        del_resp = self.client.delete(url)
+        self.assertEqual(del_resp.status_code, 401)
+        self.assertEqual(del_resp.json(), {"error": "Authentication required."})
+
+        post_resp = self.client.post(url)
+        self.assertEqual(post_resp.status_code, 302)
+        self.assertIn(reverse("login"), post_resp["Location"])
+        self.assertTrue(TodoItem.objects.filter(pk=self.item_1.pk).exists())
+
+    def test_cross_user_and_cross_list_item_delete_returns_404_json(self):
+        # Cross-user DELETE -> 404 JSON
+        self.client.force_login(self.bob)
+        cross_user = self.client.delete(
+            reverse("item_delete", args=[self.alice_list.pk, self.item_1.pk])
+        )
+        self.assertEqual(cross_user.status_code, 404)
+        self.assertEqual(cross_user.json(), {"error": "Item not found."})
+        self.assertTrue(TodoItem.objects.filter(pk=self.item_1.pk).exists())
+
+        # Same-user cross-list DELETE -> 404 JSON
+        self.client.force_login(self.alice)
+        cross_list = self.client.delete(
+            reverse("item_delete", args=[self.alice_list.pk, self.other_item.pk])
+        )
+        self.assertEqual(cross_list.status_code, 404)
+        self.assertEqual(cross_list.json(), {"error": "Item not found."})
+        self.assertTrue(TodoItem.objects.filter(pk=self.other_item.pk).exists())
+
+    def test_list_delete_rejects_http_delete_and_requires_post(self):
+        self.client.force_login(self.alice)
+        resp = self.client.delete(reverse("list_delete", args=[self.alice_list.pk]))
+        self.assertEqual(resp.status_code, 405)
+        self.assertTrue(TodoList.objects.filter(pk=self.alice_list.pk).exists())

@@ -1,6 +1,7 @@
 from django import forms
 
 from config.forms import BootstrapFormMixin
+from config.sanitizers import sanitize_plain_text
 
 from .models import TodoItem, TodoList
 
@@ -25,9 +26,9 @@ class TodoListForm(BootstrapFormMixin, forms.ModelForm):
         self._apply_bootstrap_classes()
 
     def clean_name(self) -> str:
-        name = (self.cleaned_data.get("name") or "").strip()
+        name = sanitize_plain_text(self.cleaned_data.get("name") or "")
         if not name:
-            raise forms.ValidationError("Please enter a list name.")
+            raise forms.ValidationError("Please enter a valid list name.")
         return name
 
 
@@ -51,7 +52,7 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
         self._apply_bootstrap_classes()
 
     def clean_title(self) -> str:
-        title = (self.cleaned_data.get("title") or "").strip()
+        title = sanitize_plain_text(self.cleaned_data.get("title") or "")
         if not title:
-            raise forms.ValidationError("Please enter a task title.")
+            raise forms.ValidationError("Please enter a valid task title.")
         return title

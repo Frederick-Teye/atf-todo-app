@@ -4,9 +4,10 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import Count, Max, Q
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -243,20 +244,33 @@ def item_edit(request: HttpRequest, list_pk: int, item_pk: int) -> HttpResponse:
     )
 
 
-@login_required
-@require_POST
+@require_http_methods(["POST", "DELETE"])
 def item_delete(request: HttpRequest, list_pk: int, item_pk: int) -> HttpResponse:
-    item = get_object_or_404(
-        TodoItem,
-        pk=item_pk,
-        todo_list_id=list_pk,
-        todo_list__owner=request.user,
+    is_json_request = request.method == "DELETE" or _wants_json(request)
+    if not request.user.is_authenticated:
+        if is_json_request:
+            return JsonResponse({"error": "Authentication required."}, status=401)
+        return redirect_to_login(request.get_full_path())
+
+    item = (
+        TodoItem.objects.select_related("todo_list")
+        .filter(
+            pk=item_pk,
+            todo_list_id=list_pk,
+            todo_list__owner=request.user,
+        )
+        .first()
     )
+    if item is None:
+        if is_json_request:
+            return JsonResponse({"error": "Item not found."}, status=404)
+        raise Http404("Item not found.")
+
     todo_list = item.todo_list
     title = item.title
     item.delete()
 
-    if _wants_json(request):
+    if is_json_request:
         counts = _list_counts(todo_list, request.user)
         return JsonResponse(
             {

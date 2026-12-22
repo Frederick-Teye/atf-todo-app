@@ -283,8 +283,75 @@
     });
   }
 
+  function initItemDeletes() {
+    const listEl = document.getElementById("todo-items-list");
+    if (!listEl) return;
+
+    listEl.addEventListener("submit", async (event) => {
+      const form = event.target.closest(".delete-item-form");
+      if (!form) return;
+
+      event.preventDefault();
+      clearAlert();
+
+      const button = form.querySelector('button[type="submit"]');
+      const itemEl = form.closest(".todo-item");
+      if (button) {
+        button.disabled = true;
+      }
+
+      try {
+        const response = await fetch(form.action, {
+          method: "DELETE",
+          credentials: "same-origin",
+          headers: {
+            "X-CSRFToken": getCsrfToken(),
+            Accept: "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+        });
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch (_err) {
+          data = null;
+        }
+
+        if (response.status === 401) {
+          showAlert("Your session has expired. Please log in again.");
+          return;
+        }
+
+        if (!response.ok || !data) {
+          const message =
+            (data && data.error) || "Could not delete task. Please try again.";
+          showAlert(message);
+          return;
+        }
+
+        if (itemEl) {
+          itemEl.remove();
+        }
+        updateCounts(data.open_count, data.total_count);
+        announceStatus("Task deleted.");
+
+        if (data.total_count === 0) {
+          window.location.reload();
+        }
+      } catch (_err) {
+        showAlert("Network error while deleting task. Please try again.");
+      } finally {
+        if (button && button.isConnected) {
+          button.disabled = false;
+        }
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initDragAndDrop();
     initCompletionToggles();
+    initItemDeletes();
   });
 })();
