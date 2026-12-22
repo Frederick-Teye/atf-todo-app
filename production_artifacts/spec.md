@@ -1,7 +1,10 @@
 # Product & Technical Specification — Django SQLite To-Do App
 
 **Role:** Product & Spec Architect (`spec_lead`)  
-**Status:** Draft awaiting human approval (do not start `app_build/` implementation until approved)  
+**Status:** Approved (ready for `app_build/` implementation)  
+**Approved Implementation Notes:**
+1. Return explicit HTTP `401` JSON (`{"error": "Authentication required."}`) for **all** unauthenticated requests to `/lists/<id>/reorder/`.
+2. Label the signup username field clearly as **Username**.
 **Target Codebase Directory:** `app_build/`  
 **Target Hosting:** Local development & PythonAnywhere (WSGI + SQLite + WhiteNoise)
 
@@ -69,11 +72,11 @@ Uses standard `django.contrib.auth` (`User` model, `LoginView`, `LogoutView`, `U
 
 | Capability | Behavior & Rules |
 | --- | --- |
-| **Sign Up** (`GET/POST /accounts/signup/`) | Uses a Bootstrap-styled `UserCreationForm`. Validates unique username and Django password validators. On success, creates the user, logs them into a persistent session (`login(request, user)`), shows a welcome flash message, and redirects to `list_index` (`/`). Authenticated users visiting signup are redirected to `/`. |
+| **Sign Up** (`GET/POST /accounts/signup/`) | Uses a Bootstrap-styled `UserCreationForm` with the username field explicitly labeled **Username**. Validates unique username and Django password validators. On success, creates the user, logs them into a persistent session (`login(request, user)`), shows a welcome flash message, and redirects to `list_index` (`/`). Authenticated users visiting signup are redirected to `/`. |
 | **Log In** (`GET/POST /accounts/login/`) | Uses `LoginView` with `redirect_authenticated_user=True`, `LOGIN_URL = "login"`, `LOGIN_REDIRECT_URL = "list_index"`. Invalid credentials display a clear, non-enumerating Bootstrap alert ("Please enter a correct username and password..."). Preserves `?next=` redirect (validated by Django against open redirects). |
 | **Log Out** (`POST /accounts/logout/`) | Uses `LogoutView` with `LOGOUT_REDIRECT_URL = "login"`. Triggered strictly via a navbar `<form method="post">` containing `{% csrf_token %}` (no `GET` logout link). Displays a logged-out confirmation notice on the login page. |
 | **Session Persistence** | Standard Django database-backed sessions (`django.contrib.sessions.backends.db` in SQLite). Sessions persist across browser reloads until explicit logout or expiry (`SESSION_COOKIE_AGE` default 2 weeks). `SESSION_COOKIE_HTTPONLY = True`. |
-| **Unauthenticated Access** | All list and item HTML routes are decorated with `@login_required` and redirect unauthenticated users to `/accounts/login/?next=<path>`. JSON/AJAX endpoints (such as `/lists/<id>/reorder/`) must return HTTP `401` JSON `{"error": "Authentication required."}` when the request expects JSON (`Accept: application/json` or `X-Requested-With: XMLHttpRequest`) so the client can surface a clear session-expired error and roll back UI state instead of silently parsing an HTML login redirect. |
+| **Unauthenticated Access** | All list and item HTML routes are decorated with `@login_required` and redirect unauthenticated users to `/accounts/login/?next=<path>`. The JSON reorder endpoint (`/lists/<id>/reorder/`) MUST unconditionally return explicit HTTP `401` JSON `{"error": "Authentication required."}` for any unauthenticated request so clients always receive structured JSON rather than an HTML login redirect. |
 | **Clear Error Messages** | Form validation errors render inline beside inputs (`is-invalid` + `invalid-feedback`) and non-field errors render in a Bootstrap `alert-danger` banner. Action feedback uses Django `messages` mapped to Bootstrap contextual alerts (`success`, `warning`, `danger`, `info`). |
 
 ---
@@ -166,7 +169,7 @@ lists = TodoList.objects.filter(owner=request.user).annotate(
 | `/lists/<int:list_pk>/items/<int:item_pk>/toggle/` | `item_toggle` | `POST` | `@login_required`; item `todo_list_id=list_pk, todo_list__owner=request.user` (`404` on mismatch) | Flips **only** `item.is_done = not item.is_done` and saves with `update_fields=["is_done"]` (never mutates `position`). Returns JSON `{"id": item.id, "is_done": item.is_done, "open_count": ..., "total_count": ...}` for `fetch()` JSON requests, or redirects to `list_detail` for standard form `POST`. |
 | `/lists/<int:list_pk>/items/<int:item_pk>/edit/` | `item_edit` | `GET`, `POST` | `@login_required`; item `todo_list_id=list_pk, todo_list__owner=request.user` (`404` on mismatch) | `GET` renders edit form; `POST` updates **only** `item.title` (`update_fields=["title"]`) and redirects to `list_detail`. |
 | `/lists/<int:list_pk>/items/<int:item_pk>/delete/` | `item_delete` | `POST` | `@login_required`; item `todo_list_id=list_pk, todo_list__owner=request.user` (`404` on mismatch) | Deletes item inside list; redirects to `list_detail` (or returns JSON with updated `open_count`/`total_count` if requested via JSON `fetch()`). |
-| `/lists/<int:pk>/reorder/` | `list_reorder` | `POST` | Login required (JSON `401` if unauthed); list `owner=request.user` (`404` on mismatch) | JSON endpoint accepting `{"ordered_ids": [int, ...]}` with `X-CSRFToken`. Persists `position` only inside `transaction.atomic()`. See Section 6. |
+| `/lists/<int:pk>/reorder/` | `list_reorder` | `POST` | Unconditional `401` JSON if unauthenticated; list `owner=request.user` (`404` on mismatch) | JSON endpoint accepting `{"ordered_ids": [int, ...]}` with `X-CSRFToken`. Persists `position` only inside `transaction.atomic()`. See Section 6. |
 
 ---
 
@@ -286,7 +289,7 @@ To prevent accidental deletion of a list and all its items:
 
 ### A. Authentication & Sessions
 - [ ] Unauthenticated `GET /` and `GET /lists/<id>/` redirect (`302`) to `/accounts/login/?next=...`.
-- [ ] Unauthenticated `POST /lists/<id>/reorder/` with JSON `Accept` header returns `401` JSON (does not mutate data).
+- [ ] Unauthenticated `POST /lists/<id>/reorder/` returns explicit HTTP `401` JSON (does not redirect or mutate data).
 - [ ] New user can sign up, is logged in, and session persists across subsequent requests.
 - [ ] Invalid login displays clear error message without leaking account existence.
 - [ ] Logout requires `POST` with CSRF token and invalidates the session.
