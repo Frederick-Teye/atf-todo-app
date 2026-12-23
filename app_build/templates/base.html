@@ -100,7 +100,11 @@
                 <li class="nav-item">
                   <form method="post" action="{% url 'logout' %}" class="d-inline">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-outline-light btn-sm">
+                    <button
+                      type="submit"
+                      class="btn btn-outline-light btn-sm"
+                      data-loading-text="Logging out..."
+                    >
                       Log out
                     </button>
                   </form>
@@ -162,6 +166,7 @@
       crossorigin="anonymous"
     ></script>
     <script src="{% static 'todos/theme.js' %}?v=2"></script>
+    <script src="{% static 'todos/ui.js' %}?v=1"></script>
     {% block extra_js %}{% endblock %}
   </body>
 </html>

@@ -44,7 +44,9 @@
             {% endfor %}
           </div>
 
-          <button type="submit" class="btn btn-primary w-100">Log in</button>
+          <button type="submit" class="btn btn-primary w-100" data-loading-text="Logging in...">
+            Log in
+          </button>
         </form>
 
         {% if GOOGLE_OAUTH_ENABLED or GITHUB_OAUTH_ENABLED %}
@@ -61,6 +63,7 @@
                 <button
                   type="submit"
                   class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2"
+                  data-loading-text="Redirecting..."
                 >
                   <i class="bi bi-google" aria-hidden="true"></i>
                   <span>Continue with Google</span>
@@ -73,6 +76,7 @@
                 <button
                   type="submit"
                   class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2"
+                  data-loading-text="Redirecting..."
                 >
                   <i class="bi bi-github" aria-hidden="true"></i>
                   <span>Continue with GitHub</span>

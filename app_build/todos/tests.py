@@ -1059,12 +1059,57 @@ class AccessibilityAndThemeTests(TestCase):
             html=False,
         )
         self.assertContains(dash, "pulsenote-theme")
+        self.assertContains(dash, "todos/ui.js")
+        self.assertContains(dash, 'data-loading-text="Creating..."')
         self.assertContains(dash, "todos/theme.js")
         self.assertContains(dash, 'href="#main-content"')
         self.assertContains(dash, 'id="main-content"')
         self.assertContains(dash, 'aria-label="Main navigation"')
         self.assertNotContains(dash, "bg-white")
         self.assertNotContains(dash, "link-dark")
+
+    def test_ajax_item_create_returns_201_row_html_and_structured_errors(self):
+        create_url = reverse("item_create", args=[self.todo_list.pk])
+        tomorrow = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        yesterday = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+
+        # Valid JSON POST returns 201 with server-rendered <li> partial and counts
+        resp = self.client.post(
+            create_url,
+            {"title": "<b>No-reload</b> task & test", "due_date": tomorrow, "filter": "all"},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(resp.status_code, 201)
+        data = resp.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["title"], "No-reload task & test")
+        self.assertEqual(data["open_count"], 2)
+        self.assertEqual(data["total_count"], 2)
+        self.assertIn(f'data-item-id="{data["id"]}"', data["row_html"])
+        self.assertIn("No-reload task &amp; test", data["row_html"])
+
+        # Validation errors (blank title + past due_date) return 400 structured JSON
+        bad_resp = self.client.post(
+            create_url,
+            {"title": "   ", "due_date": yesterday},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(bad_resp.status_code, 400)
+        bad_data = bad_resp.json()
+        self.assertIn("title", bad_data["errors"])
+        self.assertIn("due_date", bad_data["errors"])
+
+        # Unauthenticated JSON request returns 401 JSON
+        self.client.logout()
+        unauth_resp = self.client.post(
+            create_url,
+            {"title": "Blocked"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(unauth_resp.status_code, 401)
+        self.assertEqual(unauth_resp.json(), {"error": "Authentication required."})
 
     def test_keyboard_reordering_attributes_and_live_regions_present(self):
         detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))

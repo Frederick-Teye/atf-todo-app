@@ -502,11 +502,9 @@
       const button = form.querySelector(".todo-check-btn");
       const itemEl = form.closest(".todo-item");
       const titleEl = itemEl ? itemEl.querySelector(".todo-item-title") : null;
-      const iconEl = button ? button.querySelector(".todo-check-icon") : null;
+      if (button && button.disabled) return;
 
-      if (button) {
-        button.disabled = true;
-      }
+      setBtnLoading(button, true, "");
 
       try {
         const response = await fetch(form.action, {
@@ -538,6 +536,9 @@
         const isDone = Boolean(data.is_done);
         const isOverdue = Boolean(data.is_overdue);
         const isDueToday = Boolean(data.is_due_today);
+
+        // Restore original button nodes before updating checkmark text
+        setBtnLoading(button, false);
 
         if (itemEl) {
           itemEl.classList.toggle("todo-item-done", isDone);
@@ -579,9 +580,10 @@
             "aria-label",
             `Mark '${itemTitle}' as ${isDone ? "incomplete" : "complete"}`
           );
-        }
-        if (iconEl) {
-          iconEl.textContent = isDone ? "\u2713" : "\u00A0";
+          const restoredIconEl = button.querySelector(".todo-check-icon");
+          if (restoredIconEl) {
+            restoredIconEl.textContent = isDone ? "\u2713" : "\u00A0";
+          }
         }
 
         updateCounts(data.open_count, data.total_count);
@@ -597,16 +599,185 @@
             (activeFilter === "done" && !isDone))
         ) {
           itemEl.remove();
-          if (listEl.querySelectorAll(".todo-item").length === 0) {
-            window.location.reload();
-          }
+          syncListVisibility();
         }
       } catch (_err) {
         showAlert("Network error while updating task status. Please try again.");
       } finally {
-        if (button) {
-          button.disabled = false;
+        if (button && button.disabled) {
+          setBtnLoading(button, false);
         }
+      }
+    });
+  }
+
+  function setBtnLoading(button, isLoading, loadingText) {
+    if (!button) return;
+    if (
+      window.PulseNoteUI &&
+      typeof window.PulseNoteUI.setButtonLoading === "function"
+    ) {
+      window.PulseNoteUI.setButtonLoading(button, isLoading, loadingText);
+    } else {
+      button.disabled = Boolean(isLoading);
+    }
+  }
+
+  function syncListVisibility() {
+    const listEl = document.getElementById("todo-items-list");
+    const emptyCard = document.getElementById("empty-list-card");
+    const hintEl = document.getElementById("reorder-hint");
+    if (!listEl) return;
+
+    const hasItems = listEl.querySelectorAll(".todo-item").length > 0;
+    listEl.classList.toggle("d-none", !hasItems);
+    if (hintEl) {
+      hintEl.classList.toggle("d-none", !hasItems);
+    }
+    if (emptyCard) {
+      emptyCard.classList.toggle("d-none", hasItems);
+    }
+  }
+
+  function initAddTask() {
+    const form = document.getElementById("add-task-form");
+    const listEl = document.getElementById("todo-items-list");
+    if (!form || !listEl) return;
+
+    const titleInput = form.querySelector('input[name="title"]');
+    const dueDateInput = form.querySelector('input[name="due_date"]');
+    const titleErrorEl = document.getElementById("add-task-title-error");
+    const dueDateErrorEl = document.getElementById("add-task-due-date-error");
+    const noticeEl = document.getElementById("add-task-notice");
+    const submitBtn =
+      document.getElementById("add-task-submit") ||
+      form.querySelector('button[type="submit"]');
+
+    let isSubmitting = false;
+
+    function clearFieldErrors() {
+      if (titleInput) titleInput.classList.remove("is-invalid");
+      if (dueDateInput) dueDateInput.classList.remove("is-invalid");
+      if (titleErrorEl) {
+        titleErrorEl.textContent = "";
+        titleErrorEl.classList.remove("d-block");
+      }
+      if (dueDateErrorEl) {
+        dueDateErrorEl.textContent = "";
+        dueDateErrorEl.classList.remove("d-block");
+      }
+    }
+
+    function showNotice(message) {
+      if (!noticeEl) return;
+      noticeEl.textContent = message;
+      noticeEl.classList.remove("d-none");
+    }
+
+    function clearNotice() {
+      if (!noticeEl) return;
+      noticeEl.textContent = "";
+      noticeEl.classList.add("d-none");
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (isSubmitting) return;
+
+      isSubmitting = true;
+      clearAlert();
+      clearNotice();
+      clearFieldErrors();
+      setBtnLoading(submitBtn, true, "Adding...");
+
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "X-CSRFToken": getCsrfToken(),
+            Accept: "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: new FormData(form),
+        });
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch (_err) {
+          data = null;
+        }
+
+        if (response.status === 401) {
+          showAlert("Your session has expired. Please log in again.");
+          return;
+        }
+
+        if (response.status === 400 && data && data.errors) {
+          let firstInvalid = null;
+          if (data.errors.title && data.errors.title.length) {
+            if (titleInput) {
+              titleInput.classList.add("is-invalid");
+              firstInvalid = firstInvalid || titleInput;
+            }
+            if (titleErrorEl) {
+              titleErrorEl.textContent = data.errors.title.join(" ");
+              titleErrorEl.classList.add("d-block");
+            }
+          }
+          if (data.errors.due_date && data.errors.due_date.length) {
+            if (dueDateInput) {
+              dueDateInput.classList.add("is-invalid");
+              firstInvalid = firstInvalid || dueDateInput;
+            }
+            if (dueDateErrorEl) {
+              dueDateErrorEl.textContent = data.errors.due_date.join(" ");
+              dueDateErrorEl.classList.add("d-block");
+            }
+          }
+          if (!firstInvalid) {
+            showAlert(data.error || "Could not add task. Please check your input.");
+          } else {
+            firstInvalid.focus();
+          }
+          return;
+        }
+
+        if (!response.ok || !data || data.status !== "ok") {
+          showAlert(
+            (data && data.error) || "Could not add task. Please try again."
+          );
+          return;
+        }
+
+        updateCounts(data.open_count, data.total_count);
+
+        const activeFilter = listEl.dataset.statusFilter || "all";
+        if (activeFilter === "done") {
+          showNotice(`Added "${data.title}" to Open tasks.`);
+        } else if (data.row_html) {
+          const parsed = new DOMParser().parseFromString(
+            data.row_html,
+            "text/html"
+          );
+          const newRow = parsed.body.firstElementChild;
+          if (newRow) {
+            listEl.appendChild(document.importNode(newRow, true));
+            syncListVisibility();
+          }
+        }
+
+        form.reset();
+        if (titleInput) {
+          titleInput.focus();
+        }
+        announceStatus(`Added task '${data.title || "task"}'.`);
+      } catch (_err) {
+        showAlert("Network error while adding task. Please try again.");
+      } finally {
+        isSubmitting = false;
+        setBtnLoading(submitBtn, false);
       }
     });
   }
@@ -624,9 +795,9 @@
 
       const button = form.querySelector('button[type="submit"]');
       const itemEl = form.closest(".todo-item");
-      if (button) {
-        button.disabled = true;
-      }
+      if (button && button.disabled) return;
+
+      setBtnLoading(button, true, "");
 
       try {
         const response = await fetch(form.action, {
@@ -662,16 +833,13 @@
           itemEl.remove();
         }
         updateCounts(data.open_count, data.total_count);
+        syncListVisibility();
         announceStatus("Task deleted.");
-
-        if (listEl.querySelectorAll(".todo-item").length === 0) {
-          window.location.reload();
-        }
       } catch (_err) {
         showAlert("Network error while deleting task. Please try again.");
       } finally {
-        if (button && button.isConnected) {
-          button.disabled = false;
+        if (button && button.isConnected && button.disabled) {
+          setBtnLoading(button, false);
         }
       }
     });
@@ -699,6 +867,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initReorderHint();
+    initAddTask();
     initDragAndDrop();
     initCompletionToggles();
     initItemDeletes();

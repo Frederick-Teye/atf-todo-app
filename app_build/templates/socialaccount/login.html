@@ -21,7 +21,11 @@
 
         <form method="post" class="d-grid gap-2 mt-4">
           {% csrf_token %}
-          <button type="submit" class="btn btn-primary">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            data-loading-text="Redirecting..."
+          >
             Continue with {{ provider.name }}
           </button>
           <a

@@ -45,7 +45,9 @@
           </div>
 
           <div class="col-12 col-md-2 d-flex align-items-end">
-            <button type="submit" class="btn btn-primary w-100">Share</button>
+            <button type="submit" class="btn btn-primary w-100" data-loading-text="Sharing...">
+              Share
+            </button>
           </div>
         </form>
       </div>
@@ -74,6 +76,7 @@
                     type="submit"
                     class="btn btn-outline-danger btn-sm"
                     aria-label="Remove {{ share.user.username }} from '{{ todo_list.name }}'"
+                    data-loading-text="Removing..."
                   >
                     Remove
                   </button>

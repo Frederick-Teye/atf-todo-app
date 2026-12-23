@@ -19,7 +19,9 @@
         <div class="d-flex flex-wrap gap-2 mt-4">
           <form method="post" action="{% url 'list_delete' todo_list.pk %}" class="m-0">
             {% csrf_token %}
-            <button type="submit" class="btn btn-danger">Confirm Delete</button>
+            <button type="submit" class="btn btn-danger" data-loading-text="Deleting...">
+              Confirm Delete
+            </button>
           </form>
           <a href="{% url 'list_detail' todo_list.pk %}" class="btn btn-outline-secondary">
             Cancel

@@ -51,6 +51,7 @@
           type="submit"
           class="btn btn-outline-secondary btn-sm"
           aria-label="Leave shared list '{{ todo_list.name }}'"
+          data-loading-text="Leaving..."
         >
           Leave List
         </button>
@@ -63,32 +64,41 @@
   <div class="card shadow-sm mb-4">
     <div class="card-body">
       <form
+        id="add-task-form"
         method="post"
         action="{% url 'item_create' todo_list.pk %}"
         class="row g-2 align-items-start"
         novalidate
       >
         {% csrf_token %}
+        <input type="hidden" name="filter" value="{{ status_filter }}" />
         <div class="col-12 col-md-6">
           <label for="{{ item_form.title.id_for_label }}" class="form-label visually-hidden">
             {{ item_form.title.label }}
           </label>
           {{ item_form.title }}
-          {% for error in item_form.title.errors %}
-            <div class="invalid-feedback d-block">{{ error }}</div>
-          {% endfor %}
+          <div id="add-task-title-error" class="invalid-feedback{% if item_form.title.errors %} d-block{% endif %}">
+            {% for error in item_form.title.errors %}{{ error }}{% endfor %}
+          </div>
         </div>
         <div class="col-12 col-md-3">
           <label for="{{ item_form.due_date.id_for_label }}" class="form-label visually-hidden">
             {{ item_form.due_date.label }}
           </label>
           {{ item_form.due_date }}
-          {% for error in item_form.due_date.errors %}
-            <div class="invalid-feedback d-block">{{ error }}</div>
-          {% endfor %}
+          <div id="add-task-due-date-error" class="invalid-feedback{% if item_form.due_date.errors %} d-block{% endif %}">
+            {% for error in item_form.due_date.errors %}{{ error }}{% endfor %}
+          </div>
         </div>
         <div class="col-12 col-md-3 d-grid">
-          <button type="submit" class="btn btn-primary">Add Task</button>
+          <button
+            type="submit"
+            id="add-task-submit"
+            class="btn btn-primary"
+            data-loading-text="Adding..."
+          >
+            Add Task
+          </button>
         </div>
       </form>
     </div>
@@ -142,154 +152,67 @@
 </div>
 
 <div id="reorder-alert" class="alert alert-danger d-none" role="alert" aria-atomic="true"></div>
+<div id="add-task-notice" class="alert alert-info d-none" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="reorder-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <p id="reorder-keyboard-hint" class="visually-hidden">
   Press Space to grab a focused task, use Up and Down arrow keys to move it, and press Space or Enter to drop, or Escape to cancel. You can also press Alt+Up or Alt+Down to move a task immediately.
 </p>
 
-{% if items %}
-  {% if can_reorder %}
-    <p
-      id="reorder-hint"
-      class="text-body-secondary small mb-2"
-      data-mobile-hint="Drag any task up or down to reprioritize. Reordering never marks tasks complete."
-      data-desktop-hint="Drag any task up or down, or press Tab to focus a task and use Space + Arrow keys (Space/Enter to drop, Esc to cancel) or Alt + Arrow keys to reprioritize. Reordering never marks tasks complete."
-    >
-      Drag any task up or down to reprioritize. Reordering never marks tasks complete.
-    </p>
-  {% elif not can_edit %}
-    <p class="text-body-secondary small mb-2">
-      You have view-only access to this shared list.
-    </p>
-  {% else %}
-    <p class="text-body-secondary small mb-2">
-      Switch to <strong>All</strong> to drag and reorder tasks.
-    </p>
-  {% endif %}
-
-  <ul
-    id="todo-items-list"
-    class="list-group shadow-sm"
-    data-reorder-url="{% url 'list_reorder' todo_list.pk %}"
-    data-reorder-enabled="{% if can_reorder %}true{% else %}false{% endif %}"
-    data-status-filter="{{ status_filter }}"
+{% if can_reorder %}
+  <p
+    id="reorder-hint"
+    class="text-body-secondary small mb-2{% if not items %} d-none{% endif %}"
+    data-mobile-hint="Drag any task up or down to reprioritize. Reordering never marks tasks complete."
+    data-desktop-hint="Drag any task up or down — or press Tab to focus a task and use Space + Arrow keys (Space/Enter to drop, Esc to cancel) or Alt + Arrow keys — to reprioritize. Reordering never marks tasks complete."
   >
-    {% for item in items %}
-      <li
-        class="list-group-item d-flex flex-wrap flex-sm-nowrap align-items-center justify-content-between gap-2 todo-item{% if item.is_done %} todo-item-done{% endif %}{% if item.is_overdue %} todo-item-overdue{% endif %}"
-        data-item-id="{{ item.id }}"
-        data-item-title="{{ item.title }}"
-        {% if can_reorder %}tabindex="0" aria-describedby="reorder-keyboard-hint"{% endif %}
-      >
-        <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
-          {% if can_reorder %}
-            <span
-              class="drag-handle text-body-secondary user-select-none"
-              aria-hidden="true"
-              title="Drag to reorder"
-            >&#8942;&#8942;</span>
-          {% endif %}
-
-          {% if can_edit %}
-            <form
-              method="post"
-              action="{% url 'item_toggle' todo_list.pk item.pk %}"
-              class="d-inline-flex align-items-center m-0 toggle-item-form"
-            >
-              {% csrf_token %}
-              <button
-                type="submit"
-                class="btn btn-sm todo-check-btn {% if item.is_done %}btn-success{% else %}btn-outline-secondary{% endif %}"
-                aria-pressed="{% if item.is_done %}true{% else %}false{% endif %}"
-                aria-label="Mark '{{ item.title }}' as {% if item.is_done %}incomplete{% else %}complete{% endif %}"
-                data-item-title="{{ item.title }}"
-              >
-                <span class="todo-check-icon" aria-hidden="true">
-                  {% if item.is_done %}&#10003;{% else %}&nbsp;{% endif %}
-                </span>
-              </button>
-            </form>
-          {% else %}
-            <span
-              class="badge {% if item.is_done %}text-bg-success{% else %}text-bg-secondary{% endif %}"
-              aria-label="{% if item.is_done %}Completed{% else %}Open{% endif %}"
-            >
-              {% if item.is_done %}Done{% else %}Open{% endif %}
-            </span>
-          {% endif %}
-
-          <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
-            <span
-              class="todo-item-title text-break{% if item.is_done %} text-decoration-line-through text-body-secondary{% endif %}"
-            >
-              {{ item.title }}
-            </span>
-            {% if item.due_date %}
-              <time
-                datetime="{{ item.due_date|date:'Y-m-d' }}"
-                data-date-short="{{ item.due_date|date:'M j' }}"
-                class="badge due-date-badge {% if item.is_overdue %}text-bg-danger{% elif item.is_due_today %}text-bg-warning{% elif item.is_done %}text-bg-secondary opacity-75{% else %}text-bg-secondary{% endif %}"
-              >
-                {% if item.is_overdue %}Overdue · {{ item.due_date|date:'M j' }}{% elif item.is_due_today %}Due today{% elif item.is_done %}{{ item.due_date|date:'M j' }}{% else %}Due {{ item.due_date|date:'M j' }}{% endif %}
-              </time>
-            {% endif %}
-          </div>
-        </div>
-
-        {% if can_edit %}
-          <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto">
-            <a
-              href="{% url 'item_edit' todo_list.pk item.pk %}"
-              class="btn btn-outline-secondary btn-sm"
-              aria-label="Edit '{{ item.title }}'"
-            >
-              Edit
-            </a>
-            <form
-              method="post"
-              action="{% url 'item_delete' todo_list.pk item.pk %}"
-              class="d-inline m-0 delete-item-form"
-            >
-              {% csrf_token %}
-              <button
-                type="submit"
-                class="btn btn-outline-danger btn-sm"
-                aria-label="Delete '{{ item.title }}'"
-              >
-                Delete
-              </button>
-            </form>
-          </div>
-        {% endif %}
-      </li>
-    {% endfor %}
-  </ul>
+    Drag any task up or down to reprioritize. Reordering never marks tasks complete.
+  </p>
+{% elif not can_edit %}
+  <p id="reorder-hint" class="text-body-secondary small mb-2{% if not items %} d-none{% endif %}">
+    You have view-only access to this shared list.
+  </p>
 {% else %}
-  <div class="card shadow-sm">
-    <div class="card-body text-center py-5">
-      {% if status_filter == 'open' and todo_list.total_count > 0 %}
-        <h2 class="h5 mb-2">No open tasks</h2>
-        <p class="text-body-secondary mb-0">
-          Everything in this list is completed.
-        </p>
-      {% elif status_filter == 'done' and todo_list.total_count > 0 %}
-        <h2 class="h5 mb-2">No completed tasks yet</h2>
-        <p class="text-body-secondary mb-0">
-          Mark a task done to see it here.
-        </p>
-      {% else %}
-        <h2 class="h5 mb-2">This list is empty</h2>
-        <p class="text-body-secondary mb-0">
-          {% if can_edit %}
-            Add your first task above to get started.
-          {% else %}
-            No tasks have been added to this list yet.
-          {% endif %}
-        </p>
-      {% endif %}
-    </div>
-  </div>
+  <p id="reorder-hint" class="text-body-secondary small mb-2{% if not items %} d-none{% endif %}">
+    Switch to <strong>All</strong> to drag and reorder tasks.
+  </p>
 {% endif %}
+
+<ul
+  id="todo-items-list"
+  class="list-group shadow-sm{% if not items %} d-none{% endif %}"
+  data-reorder-url="{% url 'list_reorder' todo_list.pk %}"
+  data-reorder-enabled="{% if can_reorder %}true{% else %}false{% endif %}"
+  data-status-filter="{{ status_filter }}"
+>
+  {% for item in items %}
+    {% include "todos/_item_row.html" %}
+  {% endfor %}
+</ul>
+
+<div id="empty-list-card" class="card shadow-sm{% if items %} d-none{% endif %}">
+  <div class="card-body text-center py-5">
+    {% if status_filter == 'open' and todo_list.total_count > 0 %}
+      <h2 class="h5 mb-2">No open tasks</h2>
+      <p class="text-body-secondary mb-0">
+        Everything in this list is completed.
+      </p>
+    {% elif status_filter == 'done' and todo_list.total_count > 0 %}
+      <h2 class="h5 mb-2">No completed tasks yet</h2>
+      <p class="text-body-secondary mb-0">
+        Mark a task done to see it here.
+      </p>
+    {% else %}
+      <h2 class="h5 mb-2">This list is empty</h2>
+      <p class="text-body-secondary mb-0">
+        {% if can_edit %}
+          Add your first task above to get started.
+        {% else %}
+          No tasks have been added to this list yet.
+        {% endif %}
+      </p>
+    {% endif %}
+  </div>
+</div>
 
 {% if can_edit %}
   <div
@@ -330,7 +253,13 @@
             class="m-0"
           >
             {% csrf_token %}
-            <button type="submit" class="btn btn-danger">Clear Completed</button>
+            <button
+              type="submit"
+              class="btn btn-danger"
+              data-loading-text="Clearing..."
+            >
+              Clear Completed
+            </button>
           </form>
         </div>
       </div>
@@ -375,7 +304,13 @@
           </button>
           <form method="post" action="{% url 'list_delete' todo_list.pk %}" class="m-0">
             {% csrf_token %}
-            <button type="submit" class="btn btn-danger">Confirm Delete</button>
+            <button
+              type="submit"
+              class="btn btn-danger"
+              data-loading-text="Deleting..."
+            >
+              Confirm Delete
+            </button>
           </form>
         </div>
       </div>
@@ -385,5 +320,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{% static 'todos/dnd.js' %}?v=3"></script>
+  <script src="{% static 'todos/dnd.js' %}?v=4"></script>
 {% endblock %}

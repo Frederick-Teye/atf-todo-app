@@ -38,7 +38,9 @@
           </div>
 
           <div class="d-flex flex-wrap gap-2">
-            <button type="submit" class="btn btn-primary">Save Task</button>
+            <button type="submit" class="btn btn-primary" data-loading-text="Saving...">
+              Save Task
+            </button>
             <a href="{% url 'list_detail' todo_list.pk %}" class="btn btn-outline-secondary">
               Cancel
             </a>

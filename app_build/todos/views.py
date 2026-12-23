@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -340,10 +341,26 @@ def list_clear_completed(request: HttpRequest, pk: int) -> HttpResponse:
     return redirect("list_detail", pk=todo_list.pk)
 
 
-@login_required
 @require_POST
 def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
-    todo_list, role = _require_list_access(request.user, list_pk, require_edit=True)
+    wants_json = _wants_json(request)
+    if not request.user.is_authenticated:
+        if wants_json:
+            return JsonResponse({"error": "Authentication required."}, status=401)
+        return redirect_to_login(request.get_full_path())
+
+    todo_list, role = _resolve_list_access(request.user, list_pk)
+    if todo_list is None or role is None:
+        if wants_json:
+            return JsonResponse({"error": "List not found."}, status=404)
+        raise Http404("List not found.")
+    if role not in {"owner", TodoListShare.Permission.EDIT}:
+        if wants_json:
+            return JsonResponse(
+                {"error": "You have view-only access to this list."}, status=403
+            )
+        raise PermissionDenied("You have view-only access to this list.")
+
     form = TodoItemForm(request.POST)
     if form.is_valid():
         with transaction.atomic():
@@ -358,8 +375,47 @@ def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
             item.position = next_pos
             item.save()
 
+        if wants_json:
+            status_filter = (
+                request.POST.get("filter") or request.GET.get("filter") or "all"
+            ).strip().lower()
+            if status_filter not in {"all", "open", "done"}:
+                status_filter = "all"
+            row_html = render_to_string(
+                "todos/_item_row.html",
+                {
+                    "todo_list": todo_list,
+                    "item": item,
+                    "can_edit": True,
+                    "can_reorder": status_filter == "all",
+                },
+                request=request,
+            )
+            counts = _list_counts(todo_list)
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "id": item.id,
+                    "title": item.title,
+                    "row_html": row_html,
+                    "open_count": counts["open_count"],
+                    "total_count": counts["total_count"],
+                },
+                status=201,
+            )
+
         messages.success(request, f'Added task "{item.title}".')
         return redirect("list_detail", pk=todo_list.pk)
+
+    if wants_json:
+        errors = {field: list(errs) for field, errs in form.errors.items()}
+        return JsonResponse(
+            {
+                "error": "Please fix the highlighted fields.",
+                "errors": errors,
+            },
+            status=400,
+        )
 
     items = TodoItem.objects.filter(todo_list=todo_list)
     done_count = max(0, todo_list.total_count - todo_list.open_count)
