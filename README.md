@@ -18,7 +18,7 @@ Project specifications and audit documentation live in:
 
 | Layer | Technology |
 | --- | --- |
-| Backend | Python 3.11+ (tested on Python 3.15), Django (`>=5.1,<6.0`) |
+| Backend | Python 3.11+ (tested on Python 3.15), Django (`>=5.1,<6.0`), `django-allauth[socialaccount]` (`>=65.0,<66.0`), `nh3` (`0.3.8`) |
 | Database | SQLite (`SQLITE_PATH` env var with `app_build/db.sqlite3` fallback) |
 | Frontend | Django Templates, Bootstrap 5.3.3 CDN, vanilla HTML5 Drag-and-Drop (`fetch()` + CSRF) |
 | Static Files | WhiteNoise (`>=6.7,<7.0`) with `CompressedManifestStaticFilesStorage` in production |
@@ -144,6 +144,27 @@ print("Seeded demo_user with sample lists.")
 | `DJANGO_SECURE_SSL_REDIRECT` | No | `False` | Optional Django-level HTTP→HTTPS redirect |
 | `DJANGO_SECURE_HSTS_SECONDS` | No | `0` | Optional HSTS max-age in seconds (e.g. `31536000` once HTTPS is verified) |
 | `DJANGO_SECURE_HSTS_PRELOAD` | No | `False` | Optional HSTS preload flag |
+| `GOOGLE_CLIENT_ID` | No | *(empty)* | Google OAuth2 Web Client ID (enables "Continue with Google") |
+| `GOOGLE_CLIENT_SECRET` | No | *(empty)* | Google OAuth2 Client Secret |
+| `GITHUB_CLIENT_ID` | No | *(empty)* | GitHub OAuth App Client ID (enables "Continue with GitHub") |
+| `GITHUB_CLIENT_SECRET` | No | *(empty)* | GitHub OAuth App Client Secret |
+
+---
+
+## Optional OAuth2 Setup (Google & GitHub Sign-In)
+
+Social login buttons appear automatically when the corresponding `.env` keys are set (never commit credentials to Git). See [`production_artifacts/oauth_allauth_design.md`](production_artifacts/oauth_allauth_design.md) for the full security design.
+
+- **Google Cloud Console** (`Google Auth Platform → Clients → Web application`):
+  - **Authorized redirect URIs:**
+    - Local: `http://127.0.0.1:8000/accounts/google/login/callback/`
+    - PythonAnywhere: `https://<your-username>.pythonanywhere.com/accounts/google/login/callback/`
+  - Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+- **GitHub Developer Settings** (`Settings → Developer settings → OAuth Apps`):
+  - Create one OAuth App for local dev and a second for PythonAnywhere (GitHub allows one callback URL per app):
+    - Local: `http://127.0.0.1:8000/accounts/github/login/callback/`
+    - PythonAnywhere: `https://<your-username>.pythonanywhere.com/accounts/github/login/callback/`
+  - Put `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`.
 
 ---
 

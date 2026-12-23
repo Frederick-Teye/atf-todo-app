@@ -1,8 +1,8 @@
 # Security & QA Audit Report — Django SQLite To-Do App
 
 **Auditor:** Security & QA Auditor (`qa_auditor`)  
-**Scope:** `app_build/` re-verified against `production_artifacts/spec.md`, `production_artifacts/accounts_app_design.md`, `production_artifacts/sanitization_and_http_standards.md`, `production_artifacts/mobile_reorder_design.md`, and `production_artifacts/v2_features_plan.md`  
-**Date:** 2026-12-22  
+**Scope:** `app_build/` verified against `spec.md`, `accounts_app_design.md`, `sanitization_and_http_standards.md`, `mobile_reorder_design.md`, `v2_features_plan.md`, and `oauth_allauth_design.md`  
+**Date:** 2026-12-23  
 **Overall Verdict:** **PASS — 0 Critical, 0 High, 0 Medium blockers** (cleared for release)
 
 ---
@@ -17,7 +17,7 @@
 | **Low** | 0 | No |
 | **Informational** | 3 | No |
 
-All mandatory security, data-integrity, dedicated `accounts` app separation-of-concerns, `nh3` plain-text sanitization, HTTP `DELETE`, unified desktop/phone/keyboard reordering, dark mode, due dates, filtering, clear completed, and multi-user list-sharing controls were verified via static code inspection, `node --check`, `makemigrations --check --dry-run`, Django `check --deploy`, WhiteNoise `collectstatic`, and the 37-test automated suite (`manage.py test accounts todos`, 37/37 passing).
+All mandatory security, data-integrity, dedicated `accounts` app separation-of-concerns, Google/GitHub OAuth2 (`django-allauth`), `nh3` plain-text sanitization, HTTP `DELETE`, unified desktop/phone/keyboard reordering, dark mode, due dates, filtering, clear completed, and multi-user list-sharing controls were verified via static code inspection, `node --check`, `makemigrations --check --dry-run`, Django `check --deploy`, WhiteNoise `collectstatic`, and the 42-test automated suite (`manage.py test accounts todos`, 42/42 passing).
 
 ---
 
@@ -93,6 +93,12 @@ All mandatory security, data-integrity, dedicated `accounts` app separation-of-c
 - **Keyboard Accessibility & Screen-Reader Labels:** Skip link (`#main-content`), `:focus-visible` outlines, semantic landmarks, `aria-label`/`aria-pressed` states, live regions (`role="alert"`, `role="status"`/`aria-live="polite"`), and keyboard reordering (`Alt+ArrowUp`/`Alt+ArrowDown` and `Space` grab → arrows → `Space`/`Enter` drop / `Escape` cancel) with zero visual up/down button clutter.
 - **Dark Mode:** Bootstrap 5.3 `data-bs-theme` initialized synchronously in `<head>` (zero FOUC), persisted in `localStorage` with `prefers-color-scheme` fallback, navbar `#theme-toggle` with `aria-pressed` + live announcement, and zero hardcoded `bg-white` / `link-dark` regressions.
 
+### 2.10 Google & GitHub OAuth2 (`django-allauth==65.23.3`) — PASS
+- **Clean Separation & Graceful Fallback:** All OAuth2 configuration lives strictly in `config/` and `accounts/` (zero changes to `todos/`); provider buttons render only when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` or `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` are set in `.env`.
+- **Login CSRF & PKCE Defense:** `SOCIALACCOUNT_LOGIN_ON_GET = False` (verified `GET /accounts/google/login/` and `GET /accounts/github/login/` render confirmation forms instead of auto-redirecting), login/signup buttons use CSRF-protected `POST` forms, and `OAUTH_PKCE_ENABLED = True` for Google.
+- **Account Takeover & Token Safety:** `SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = False` prevents unverified local email takeover; `SOCIALACCOUNT_STORE_TOKENS = False` prevents persisting third-party OAuth tokens in SQLite; minimal scopes only (`profile`/`email` and `read:user`/`user:email`).
+- **Username or Email Login:** `ACCOUNT_LOGIN_METHODS = {"username", "email"}` + `ACCOUNT_UNIQUE_EMAIL = True`; `SignUpForm` enforces unique case-insensitive email and preserves explicit `Username` label; `signup_view` passes explicit `backend` to `login()`.
+
 ---
 
 ## 3. Detailed Findings (Non-Blocking)
@@ -148,13 +154,12 @@ grep -rnE "contrib\.auth\.models\.User|from django\.contrib\.auth\.models import
   app_build/ --exclude-dir=__pycache__ --exclude-dir=migrations
 ```
 
-### Observed Results (Post-v2 Implementation & QA Audit)
+### Observed Results (Post-v2 & OAuth2 Implementation)
 - `node --check app_build/static/todos/{dnd,theme}.js`: **`ALL_JS_OK`**.
 - Security static scan (`csrf_exempt`, `innerHTML`, `outerHTML`, `mark_safe`, `contrib.auth.models.User`): **`SECURITY_SCAN_CLEAN`**.
 - `manage.py makemigrations --check --dry-run`: **No changes detected**.
 - `manage.py check` & `manage.py check --deploy` (with HTTPS/HSTS env vars): **0 issues (0 silenced)**.
-- `manage.py collectstatic --noinput`: **130 static files copied, 390 post-processed**.
-- `manage.py test accounts todos`: **Ran 37 tests — OK** (7 in `accounts.tests` + 30 in `todos.tests` covering auth gates, IDOR isolation, list/item CRUD, drag-and-drop reorder, `nh3` sanitization, HTTP `DELETE`, due dates & overdue highlighting, status filters & clear completed, list sharing & permission matrix, dark mode, and keyboard/ARIA accessibility).
+- `manage.py test accounts todos`: **Ran 42 tests — OK** (12 in `accounts.tests` covering custom user model, `Username` label, optional unique email & email login, duplicate rejection, CSRF enforcement, OAuth button visibility, `SOCIALACCOUNT_LOGIN_ON_GET=False`, `/accounts/3rdparty/` auth gate, and hardened `allauth` settings; 30 in `todos.tests`).
 
 ---
 
