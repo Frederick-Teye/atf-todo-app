@@ -62,9 +62,6 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._original_due_date = (
-            self.instance.due_date if self.instance and self.instance.pk else None
-        )
         self.fields["due_date"].required = False
         if not (self.instance and self.instance.pk):
             self.fields["due_date"].widget.attrs["min"] = (
@@ -82,10 +79,8 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
         due_date = self.cleaned_data.get("due_date")
         if due_date is None:
             return None
-        today = timezone.localdate()
-        if due_date < today:
-            if self.instance and self.instance.pk and due_date == self._original_due_date:
-                return due_date
+        is_new = not (self.instance and self.instance.pk)
+        if is_new and due_date < timezone.localdate():
             raise forms.ValidationError("Due date cannot be in the past.")
         return due_date
 

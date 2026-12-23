@@ -685,13 +685,15 @@ class DueDateTests(TestCase):
         self.assertEqual(item.title, "File 2026 taxes")
         self.assertEqual(item.due_date, yesterday)
 
-        # Changing an existing item's due date to a different past date is rejected
-        bad_edit = self.client.post(
+        # Editing an existing item allows changing due_date to a past date
+        past_edit = self.client.post(
             reverse("item_edit", args=[self.todo_list.pk, item.pk]),
             {"title": "File 2026 taxes", "due_date": two_days_ago.isoformat()},
         )
-        self.assertEqual(bad_edit.status_code, 400)
-        self.assertContains(bad_edit, "Due date cannot be in the past.", status_code=400)
+        self.assertRedirects(past_edit, reverse("list_detail", args=[self.todo_list.pk]))
+        item.refresh_from_db()
+        self.assertEqual(item.due_date, two_days_ago)
+        self.assertTrue(item.is_overdue)
 
         # Toggling to done clears overdue flag and overdue highlight
         toggle_resp = self.client.post(

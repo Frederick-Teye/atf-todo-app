@@ -51,7 +51,7 @@ Blocking past dates is useful to prevent accidental scheduling typos, **provided
 - **HTML date picker (`TodoItemForm`):** Set `min` to `timezone.localdate().isoformat()` on the date input when creating a new task (grays out past dates in browser date pickers).
 - **Server-side validation (`TodoItemForm.clean_due_date()`):**
   - On **new items** (`not self.instance.pk`): if `due_date` is provided and `due_date < timezone.localdate()`, raise `ValidationError("Due date cannot be in the past.")`.
-  - On **existing items** (`self.instance.pk`): if the user **keeps** the existing past `due_date` unchanged while editing the title, **allow it**; if the user **changes** `due_date` to a new past date (`due_date < timezone.localdate()`), reject it with `"Due date cannot be in the past."`.
+  - On **existing items** (`self.instance.pk`): allow any valid date (including updating `due_date` to a past date).
 - **Overdue highlighting remains intact:** Tasks whose due date passes over time (and existing overdue items created in tests via `TodoItem.objects.create(...)`) still trigger `is_overdue=True` and the red `Overdue` highlight automatically.
 
 *(Alternative if you want zero UTC timezone edge cases: apply `min` on the `<input type="date">` in the UI only, without hard server rejection. Please confirm which option you prefer!)*
