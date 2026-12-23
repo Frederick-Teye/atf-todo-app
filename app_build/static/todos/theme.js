@@ -35,7 +35,8 @@
   function applyTheme(theme, announce) {
     document.documentElement.setAttribute("data-bs-theme", theme);
     const toggleBtn = document.getElementById("theme-toggle");
-    const iconEl = document.getElementById("theme-toggle-icon");
+    const lightIcon = document.querySelector(".theme-icon-light");
+    const darkIcon = document.querySelector(".theme-icon-dark");
     const isDark = theme === "dark";
     const actionLabel = isDark
       ? "Switch to light mode"
@@ -46,8 +47,11 @@
       toggleBtn.setAttribute("aria-label", actionLabel);
       toggleBtn.setAttribute("title", actionLabel);
     }
-    if (iconEl) {
-      iconEl.textContent = isDark ? "\u2600\uFE0F" : "\uD83C\uDF19";
+    if (lightIcon) {
+      lightIcon.hidden = isDark;
+    }
+    if (darkIcon) {
+      darkIcon.hidden = !isDark;
     }
 
     if (announce) {

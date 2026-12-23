@@ -1,3 +1,8 @@
+[data-bs-theme="light"] .theme-icon-dark,
+[data-bs-theme="dark"] .theme-icon-light {
+  display: none;
+}
+
 .skip-link:focus {
   position: fixed;
   top: 0.75rem;
