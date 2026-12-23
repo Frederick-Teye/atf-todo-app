@@ -74,6 +74,13 @@
                 <li class="nav-item">
                   <a class="nav-link" href="{% url 'list_index' %}">My Lists</a>
                 </li>
+                {% if GOOGLE_OAUTH_ENABLED or GITHUB_OAUTH_ENABLED %}
+                  <li class="nav-item">
+                    <a class="nav-link" href="{% url 'socialaccount_connections' %}">
+                      Connected Accounts
+                    </a>
+                  </li>
+                {% endif %}
                 <li class="nav-item">
                   <span class="navbar-text text-light-emphasis small me-md-2">
                     Signed in as <strong class="text-white">{{ user.username }}</strong>

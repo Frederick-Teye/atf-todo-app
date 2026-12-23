@@ -31,7 +31,11 @@ def signup_view(request: HttpRequest) -> HttpResponse:
         form = SignUpForm(request.POST)
         if form.is_valid():
             user = form.save()
-            login(request, user)
+            login(
+                request,
+                user,
+                backend="django.contrib.auth.backends.ModelBackend",
+            )
             messages.success(request, f"Welcome, {user.username}! Your account is ready.")
             return redirect("list_index")
     else:

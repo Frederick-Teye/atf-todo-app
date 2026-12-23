@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load socialaccount %}
+
+{% block title %}Connected Accounts — PulseNote{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="card shadow-sm mb-4">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-2">Connected Accounts</h1>
+        <p class="text-body-secondary small mb-3">
+          Manage Google and GitHub accounts linked to <strong>{{ user.username }}</strong>.
+        </p>
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">
+            {% for error in form.non_field_errors %}
+              <div>{{ error }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if form.accounts %}
+          <form method="post" action="{% url 'socialaccount_connections' %}">
+            {% csrf_token %}
+            <fieldset class="mb-3">
+              <legend class="visually-hidden">Select an account to disconnect</legend>
+              <div class="list-group">
+                {% for base_account in form.accounts %}
+                  {% with account=base_account.get_provider_account %}
+                    <label class="list-group-item d-flex align-items-center gap-3">
+                      <input
+                        class="form-check-input mt-0"
+                        type="radio"
+                        name="account"
+                        value="{{ base_account.id }}"
+                      />
+                      <div>
+                        <div class="fw-semibold">{{ account.get_brand.name }}</div>
+                        <div class="small text-body-secondary">{{ account }}</div>
+                      </div>
+                    </label>
+                  {% endwith %}
+                {% endfor %}
+              </div>
+            </fieldset>
+            <button type="submit" class="btn btn-outline-danger btn-sm">
+              Disconnect Selected Account
+            </button>
+          </form>
+        {% else %}
+          <p class="text-body-secondary mb-0">
+            No third-party accounts are currently connected.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if GOOGLE_OAUTH_ENABLED or GITHUB_OAUTH_ENABLED %}
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          <h2 class="h5 mb-3">Link another account</h2>
+          <div class="d-flex flex-wrap gap-2">
+            {% if GOOGLE_OAUTH_ENABLED %}
+              <form
+                method="post"
+                action="{% provider_login_url 'google' process='connect' %}"
+                class="m-0"
+              >
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                  Connect Google
+                </button>
+              </form>
+            {% endif %}
+            {% if GITHUB_OAUTH_ENABLED %}
+              <form
+                method="post"
+                action="{% provider_login_url 'github' process='connect' %}"
+                class="m-0"
+              >
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                  Connect GitHub
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

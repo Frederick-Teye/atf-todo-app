@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% load socialaccount %}
 
-{% block title %}Log in — To-Do Lists{% endblock %}
+{% block title %}Log in — PulseNote{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -14,6 +15,35 @@
             {% for error in form.non_field_errors %}
               <div>{{ error }}</div>
             {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if GOOGLE_OAUTH_ENABLED or GITHUB_OAUTH_ENABLED %}
+          <div class="d-grid gap-2 mb-3">
+            {% if GOOGLE_OAUTH_ENABLED %}
+              <form method="post" action="{% provider_login_url 'google' %}" class="d-grid m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2">
+                  <span aria-hidden="true">G</span>
+                  <span>Continue with Google</span>
+                </button>
+              </form>
+            {% endif %}
+            {% if GITHUB_OAUTH_ENABLED %}
+              <form method="post" action="{% provider_login_url 'github' %}" class="d-grid m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-secondary d-flex align-items-center justify-content-center gap-2">
+                  <span aria-hidden="true">GH</span>
+                  <span>Continue with GitHub</span>
+                </button>
+              </form>
+            {% endif %}
+          </div>
+
+          <div class="d-flex align-items-center text-body-secondary small my-3">
+            <hr class="flex-grow-1 my-0" />
+            <span class="px-2">or log in with password</span>
+            <hr class="flex-grow-1 my-0" />
           </div>
         {% endif %}
 
