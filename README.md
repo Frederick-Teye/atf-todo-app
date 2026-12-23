@@ -1,12 +1,13 @@
-# Django + SQLite + Bootstrap 5.3 To-Do App
+# PulseNote — Django + SQLite + Bootstrap 5.3 To-Do App
 
-A multi-user, server-rendered To-Do web application built with **Django 5**, **SQLite**, **Bootstrap 5.3**, **WhiteNoise**, and **vanilla HTML5 drag-and-drop**.
+A multi-user, server-rendered To-Do web application built with **Django 5**, **SQLite**, **Bootstrap 5.3**, **WhiteNoise**, **`django-allauth`** (optional Google & GitHub OAuth2), **`nh3`** plain-text sanitization, and **unified desktop, touch, and keyboard drag-and-drop**.
 
-Key architectural guarantees:
-- **Strict Multi-Tenant Isolation (Anti-IDOR):** Every list and item query is scoped by `owner=request.user` (`404` on ownership mismatch).
-- **Strict `position` vs. `is_done` Separation:** Drag-and-drop updates priority (`position`) atomically via `POST /lists/<id>/reorder/` (`bulk_update(["position"])` inside `transaction.atomic()`) and never toggles `is_done`. Completion is mutated only through explicit `POST` toggle actions.
-- **Explicit `POST` Confirmation for List Deletion:** Deleting a list requires explicit confirmation via a Bootstrap 5.3 modal backed by a real CSRF-protected `POST` form (plus a dedicated `GET`/`POST` `/lists/<id>/delete/` confirmation route).
-- **SQL Open-Item Counts:** Open-item counts are computed in SQL via `Count("items", filter=Q(items__is_done=False))` and kept in sync from server responses.
+Key architectural & feature highlights:
+- **Strict Multi-Tenant Isolation & Sharing Permissions:** Owners have full control; shared lists (`TodoListShare`) enforce `Can edit` vs. `Can view` (`403` on unauthorized mutations) while unrelated users receive `404` everywhere.
+- **Strict `position` vs. `is_done` Separation:** Drag-and-drop (desktop mouse, mobile touch, and keyboard `Space`/`Alt+Arrow`) updates priority (`position`) atomically via `POST /lists/<id>/reorder/` inside `transaction.atomic()` and never toggles `is_done`.
+- **Explicit `POST` Confirmation for Destructive Actions:** Deleting a list and bulk "Clear completed" require explicit confirmation via Bootstrap 5.3 modals backed by real CSRF-protected `POST` forms (plus `GET`/`POST` `/lists/<id>/delete/`).
+- **Due Dates, Filters, Dark Mode & Accessibility:** Optional due dates with overdue highlighting (past dates rejected on new items, allowed on edits), All/Open/Done filters, `nh3` plain-text sanitization, HTTP `DELETE` AJAX item deletion, sun/moon Bootstrap 5.3 dark mode, skip links, and screen-reader live announcements.
+- **SQL Counts (`distinct=True`):** Open, total, overdue, and share counts are computed in SQL with `distinct=True` to prevent join inflation across shared lists.
 
 Project specifications and audit documentation live in:
 - [`production_artifacts/spec.md`](production_artifacts/spec.md)
@@ -20,7 +21,7 @@ Project specifications and audit documentation live in:
 | --- | --- |
 | Backend | Python 3.11+ (tested on Python 3.15), Django (`>=5.1,<6.0`), `django-allauth[socialaccount]` (`>=65.0,<66.0`), `nh3` (`0.3.8`) |
 | Database | SQLite (`SQLITE_PATH` env var with `app_build/db.sqlite3` fallback) |
-| Frontend | Django Templates, Bootstrap 5.3.3 CDN, vanilla HTML5 Drag-and-Drop (`fetch()` + CSRF) |
+| Frontend | Django Templates, Bootstrap 5.3.3 CDN + Bootstrap Icons 1.11.3 CDN (SRI), unified Pointer/Touch/Keyboard drag-and-drop (`fetch()` + CSRF), Dark Mode (`data-bs-theme`) |
 | Static Files | WhiteNoise (`>=6.7,<7.0`) with `CompressedManifestStaticFilesStorage` in production |
 | Configuration | Environment variables loaded via `python-dotenv` (`>=1.0,<2.0`) |
 | Hosting Target | PythonAnywhere (WSGI + persistent SQLite filesystem) |
@@ -40,11 +41,11 @@ atf-todo-app/
 │   └── audit_report.md          # Security & QA audit report
 └── app_build/                   # Runnable Django project
     ├── manage.py
-    ├── config/                  # settings.py, urls.py, wsgi.py
-    ├── accounts/                # custom User(AbstractUser), auth forms/views/urls/admin/tests
-    ├── todos/                   # TodoList & TodoItem models, forms, views, urls, tests
-    ├── templates/               # Bootstrap 5.3 templates (base, accounts/, todos/)
-    └── static/todos/            # app.css, dnd.js
+    ├── config/                  # settings.py, forms.py, sanitizers.py, urls.py, wsgi.py
+    ├── accounts/                # custom User(AbstractUser), auth forms/views/urls/admin/context_processors/tests
+    ├── todos/                   # TodoList, TodoListShare & TodoItem models, forms, views, urls, tests
+    ├── templates/               # Bootstrap 5.3 templates (base, accounts/, socialaccount/, todos/)
+    └── static/todos/            # app.css, dnd.js, theme.js
 ```
 
 ---
@@ -255,7 +256,6 @@ Running `python app_build/manage.py check --deploy` with default settings report
 
 ## Known Issues & Limitations
 
-- **Touch-Device Drag-and-Drop:** Native HTML5 Drag-and-Drop (`draggable="true"`) has limited support on mobile touch browsers (iOS Safari / Android Chrome). Keyboard and touch-friendly **Move Up / Move Down** buttons calling the existing `POST /lists/<id>/reorder/` endpoint are scoped as a post-MVP stretch enhancement.
-- **Extra-Narrow Mobile Row Density:** On `320px–375px` viewports, long task titles wrap cleanly without horizontal overflow (`min-w-0` + `text-break`), though rows sit compactly beside the inline `Edit` and `Delete` buttons.
 - **SQLite Concurrency Ceiling:** SQLite supports a single writer at a time and is ideal for personal or small-team deployments on PythonAnywhere; high-concurrency production workloads should migrate `DATABASES["default"]` to PostgreSQL.
+- **UTC Server Timezone for Due Dates:** New-item past-date validation compares against the server's `timezone.localdate()` (`UTC`), which may differ by up to 1 day from local client timezones near midnight (existing items can be edited to any date).
 - **WhiteNoise Test Warning:** Running `manage.py test` before `collectstatic` emits a harmless `UserWarning` about a missing `app_build/staticfiles/` directory; this does not affect test execution or production deploys (where `collectstatic` creates `staticfiles/`).
