@@ -381,9 +381,13 @@ def item_create(request: HttpRequest, list_pk: int) -> HttpResponse:
     )
 
 
-@login_required
 @require_POST
 def item_toggle(request: HttpRequest, list_pk: int, item_pk: int) -> HttpResponse:
+    if not request.user.is_authenticated:
+        if _wants_json(request):
+            return JsonResponse({"error": "Authentication required."}, status=401)
+        return redirect_to_login(request.get_full_path())
+
     todo_list, role = _resolve_list_access(request.user, list_pk)
     if todo_list is None or role is None:
         if _wants_json(request):

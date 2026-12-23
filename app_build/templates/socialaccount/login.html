@@ -24,7 +24,10 @@
           <button type="submit" class="btn btn-primary">
             Continue with {{ provider.name }}
           </button>
-          <a href="{% url 'login' %}" class="btn btn-outline-secondary">
+          <a
+            href="{% if process == 'connect' %}{% url 'socialaccount_connections' %}{% else %}{% url 'login' %}{% endif %}"
+            class="btn btn-outline-secondary"
+          >
             Cancel
           </a>
         </form>

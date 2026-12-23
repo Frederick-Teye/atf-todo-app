@@ -519,6 +519,11 @@
           },
         });
 
+        if (response.status === 401) {
+          showAlert("Your session has expired. Please log in again.");
+          return;
+        }
+
         if (response.redirected) {
           window.location.href = response.url;
           return;

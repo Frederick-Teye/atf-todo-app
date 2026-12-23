@@ -58,6 +58,17 @@ class TodoAuthGateTests(TestCase):
         self.assertEqual(response_json.status_code, 401)
         self.assertEqual(response_json.json(), {"error": "Authentication required."})
 
+    def test_unauthenticated_item_toggle_returns_401_json_and_redirects_html(self):
+        toggle_url = reverse("item_toggle", args=[self.todo_list.pk, self.item.pk])
+
+        json_resp = self.client.post(toggle_url, HTTP_ACCEPT="application/json")
+        self.assertEqual(json_resp.status_code, 401)
+        self.assertEqual(json_resp.json(), {"error": "Authentication required."})
+
+        html_resp = self.client.post(toggle_url)
+        self.assertEqual(html_resp.status_code, 302)
+        self.assertIn(reverse("login"), html_resp["Location"])
+
 
 class AntiIdorIsolationTests(TestCase):
     def setUp(self):
@@ -1042,6 +1053,11 @@ class AccessibilityAndThemeTests(TestCase):
         self.assertContains(dash, 'aria-label="Switch to dark mode"')
         self.assertNotContains(dash, ">Dark mode<")
         self.assertContains(dash, "bootstrap-icons")
+        self.assertContains(
+            dash,
+            'integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+"',
+            html=False,
+        )
         self.assertContains(dash, "pulsenote-theme")
         self.assertContains(dash, "todos/theme.js")
         self.assertContains(dash, 'href="#main-content"')
