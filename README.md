@@ -196,10 +196,14 @@ SQLITE_PATH=/home/<your-username>/atf-todo-app/db.sqlite3
 cd ~/atf-todo-app
 source .venv/bin/activate
 python app_build/manage.py migrate
-python app_build/manage.py collectstatic --noinput
+python app_build/manage.py collectstatic --noinput --clear
 ```
 
-WhiteNoise serves compressed, hashed static files directly from `app_build/staticfiles/` via `CompressedManifestStaticFilesStorage`. You may optionally also map `/static/` → `/home/<your-username>/atf-todo-app/app_build/staticfiles` on the PythonAnywhere **Web** tab for direct Nginx static serving.
+WhiteNoise serves compressed, content-hashed static files directly from `app_build/staticfiles/` via `CompressedManifestStaticFilesStorage` (including `todos/app.css`, `todos/dnd.js`, `todos/theme.js`, `todos/favicon.svg`, and Django Admin static assets). On the PythonAnywhere **Web** tab → **Static files** section, you may also add:
+- **URL:** `/static/`
+- **Directory:** `/home/<your-username>/atf-todo-app/app_build/staticfiles`
+
+Re-run `python app_build/manage.py collectstatic --noinput --clear` and click **Reload** whenever you change CSS, JS, or images.
 
 ### 4. Configure the PythonAnywhere Web app & WSGI file
 1. On the PythonAnywhere **Web** tab, create a **Manual configuration** Python web app matching your virtualenv Python version.
