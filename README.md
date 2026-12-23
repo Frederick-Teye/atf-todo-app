@@ -193,4 +193,3 @@ Then click **Reload** on the PythonAnywhere **Web** tab.
 mkdir -p ~/backups
 sqlite3 ~/atf-todo-app/db.sqlite3 ".backup '/home/<username>/backups/todo_$(date +%F).sqlite3'"
 ```
-*(Reminder: PythonAnywhere free-tier web apps require clicking **"Run until 3 months from today"** on the Web tab every 3 months.)*
