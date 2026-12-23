@@ -176,10 +176,18 @@ class AccountsAuthTests(TestCase):
         for route in [reverse("login"), reverse("signup")]:
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
             self.assertContains(resp, "Continue with Google")
             self.assertContains(resp, "Continue with GitHub")
+            self.assertContains(resp, 'class="bi bi-google"', html=False)
+            self.assertContains(resp, 'class="bi bi-github"', html=False)
             self.assertContains(resp, 'action="/accounts/google/login/"', html=False)
             self.assertContains(resp, 'action="/accounts/github/login/"', html=False)
+            # Social login buttons appear BELOW the local credential form
+            self.assertLess(
+                html.index(f'action="{route}"'),
+                html.index('action="/accounts/google/login/"'),
+            )
 
         # SOCIALACCOUNT_LOGIN_ON_GET=False prevents GET auto-redirect (Login CSRF defense)
         get_google = self.client.get("/accounts/google/login/")

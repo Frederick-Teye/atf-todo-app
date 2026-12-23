@@ -35,18 +35,19 @@
   function applyTheme(theme, announce) {
     document.documentElement.setAttribute("data-bs-theme", theme);
     const toggleBtn = document.getElementById("theme-toggle");
-    const labelEl = document.getElementById("theme-toggle-label");
+    const iconEl = document.getElementById("theme-toggle-icon");
     const isDark = theme === "dark";
+    const actionLabel = isDark
+      ? "Switch to light mode"
+      : "Switch to dark mode";
 
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
-      toggleBtn.setAttribute(
-        "aria-label",
-        isDark ? "Switch to light mode" : "Switch to dark mode"
-      );
+      toggleBtn.setAttribute("aria-label", actionLabel);
+      toggleBtn.setAttribute("title", actionLabel);
     }
-    if (labelEl) {
-      labelEl.textContent = isDark ? "Light mode" : "Dark mode";
+    if (iconEl) {
+      iconEl.textContent = isDark ? "\u2600\uFE0F" : "\uD83C\uDF19";
     }
 
     if (announce) {

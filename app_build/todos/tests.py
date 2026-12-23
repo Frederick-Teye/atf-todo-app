@@ -639,16 +639,34 @@ class DueDateTests(TestCase):
         self.client.force_login(self.user)
 
     def test_create_and_edit_item_with_due_date_and_overdue_highlighting(self):
+        two_days_ago = timezone.localdate() - datetime.timedelta(days=2)
         yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        today = timezone.localdate()
         tomorrow = timezone.localdate() + datetime.timedelta(days=1)
 
-        resp = self.client.post(
+        # Past due date rejected on new item creation
+        past_resp = self.client.post(
             reverse("item_create", args=[self.todo_list.pk]),
-            {"title": "File taxes", "due_date": yesterday.isoformat()},
+            {"title": "Past task", "due_date": yesterday.isoformat()},
         )
-        self.assertRedirects(resp, reverse("list_detail", args=[self.todo_list.pk]))
-        item = TodoItem.objects.get(todo_list=self.todo_list)
-        self.assertEqual(item.due_date, yesterday)
+        self.assertEqual(past_resp.status_code, 400)
+        self.assertContains(past_resp, "Due date cannot be in the past.", status_code=400)
+        self.assertEqual(TodoItem.objects.count(), 0)
+
+        # Creating a task due today succeeds
+        today_resp = self.client.post(
+            reverse("item_create", args=[self.todo_list.pk]),
+            {"title": "Today task", "due_date": today.isoformat()},
+        )
+        self.assertRedirects(today_resp, reverse("list_detail", args=[self.todo_list.pk]))
+
+        # Simulate an already-overdue task created earlier
+        item = TodoItem.objects.create(
+            todo_list=self.todo_list,
+            title="File taxes",
+            position=1,
+            due_date=yesterday,
+        )
         self.assertTrue(item.is_overdue)
 
         # Overdue row and badge appear on list detail and dashboard
@@ -656,6 +674,24 @@ class DueDateTests(TestCase):
         self.assertContains(detail, "todo-item-overdue")
         self.assertContains(detail, "Overdue")
         self.assertContains(self.client.get(reverse("list_index")), "1 overdue")
+
+        # Editing the title of an already-overdue item while keeping its date succeeds
+        title_edit = self.client.post(
+            reverse("item_edit", args=[self.todo_list.pk, item.pk]),
+            {"title": "File 2026 taxes", "due_date": yesterday.isoformat()},
+        )
+        self.assertRedirects(title_edit, reverse("list_detail", args=[self.todo_list.pk]))
+        item.refresh_from_db()
+        self.assertEqual(item.title, "File 2026 taxes")
+        self.assertEqual(item.due_date, yesterday)
+
+        # Changing an existing item's due date to a different past date is rejected
+        bad_edit = self.client.post(
+            reverse("item_edit", args=[self.todo_list.pk, item.pk]),
+            {"title": "File 2026 taxes", "due_date": two_days_ago.isoformat()},
+        )
+        self.assertEqual(bad_edit.status_code, 400)
+        self.assertContains(bad_edit, "Due date cannot be in the past.", status_code=400)
 
         # Toggling to done clears overdue flag and overdue highlight
         toggle_resp = self.client.post(
@@ -670,7 +706,7 @@ class DueDateTests(TestCase):
         # Updating due_date to tomorrow via item_edit preserves position and is_done
         edit_resp = self.client.post(
             reverse("item_edit", args=[self.todo_list.pk, item.pk]),
-            {"title": "File taxes", "due_date": tomorrow.isoformat()},
+            {"title": "File 2026 taxes", "due_date": tomorrow.isoformat()},
         )
         self.assertRedirects(edit_resp, reverse("list_detail", args=[self.todo_list.pk]))
         item.refresh_from_db()
@@ -996,6 +1032,11 @@ class AccessibilityAndThemeTests(TestCase):
         self.assertEqual(dash.status_code, 200)
         self.assertContains(dash, 'data-bs-theme="light"')
         self.assertContains(dash, 'id="theme-toggle"')
+        self.assertContains(dash, 'id="theme-toggle-icon"')
+        self.assertContains(dash, "&#127769;")
+        self.assertContains(dash, 'aria-label="Switch to dark mode"')
+        self.assertNotContains(dash, ">Dark mode<")
+        self.assertContains(dash, "bootstrap-icons")
         self.assertContains(dash, "pulsenote-theme")
         self.assertContains(dash, "todos/theme.js")
         self.assertContains(dash, 'href="#main-content"')

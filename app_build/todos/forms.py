@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from config.forms import BootstrapFormMixin
 from config.sanitizers import sanitize_plain_text
@@ -61,7 +62,14 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._original_due_date = (
+            self.instance.due_date if self.instance and self.instance.pk else None
+        )
         self.fields["due_date"].required = False
+        if not (self.instance and self.instance.pk):
+            self.fields["due_date"].widget.attrs["min"] = (
+                timezone.localdate().isoformat()
+            )
         self._apply_bootstrap_classes()
 
     def clean_title(self) -> str:
@@ -69,6 +77,17 @@ class TodoItemForm(BootstrapFormMixin, forms.ModelForm):
         if not title:
             raise forms.ValidationError("Please enter a valid task title.")
         return title
+
+    def clean_due_date(self):
+        due_date = self.cleaned_data.get("due_date")
+        if due_date is None:
+            return None
+        today = timezone.localdate()
+        if due_date < today:
+            if self.instance and self.instance.pk and due_date == self._original_due_date:
+                return due_date
+            raise forms.ValidationError("Due date cannot be in the past.")
+        return due_date
 
 
 class TodoListShareForm(BootstrapFormMixin, forms.Form):
