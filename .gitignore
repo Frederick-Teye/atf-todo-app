@@ -8,3 +8,4 @@ venv/
 staticfiles/
 .DS_Store
 .agents/
+production_artifacts/
