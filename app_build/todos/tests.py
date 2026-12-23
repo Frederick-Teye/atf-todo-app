@@ -1089,6 +1089,20 @@ class AccessibilityAndThemeTests(TestCase):
         self.assertIn(f'data-item-id="{data["id"]}"', data["row_html"])
         self.assertIn("No-reload task &amp; test", data["row_html"])
 
+        # Filter=open returns 201 with non-draggable row (no drag-handle / tabindex)
+        open_resp = self.client.post(
+            create_url,
+            {"title": "Filtered task", "filter": "open"},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(open_resp.status_code, 201)
+        open_data = open_resp.json()
+        self.assertEqual(open_data["open_count"], 3)
+        self.assertEqual(open_data["total_count"], 3)
+        self.assertNotIn("drag-handle", open_data["row_html"])
+        self.assertNotIn('tabindex="0"', open_data["row_html"])
+
         # Validation errors (blank title + past due_date) return 400 structured JSON
         bad_resp = self.client.post(
             create_url,
@@ -1100,6 +1114,49 @@ class AccessibilityAndThemeTests(TestCase):
         bad_data = bad_resp.json()
         self.assertIn("title", bad_data["errors"])
         self.assertIn("due_date", bad_data["errors"])
+
+        # CSRF enforcement on JSON item_create
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user)
+        csrf_resp = csrf_client.post(
+            create_url,
+            {"title": "No CSRF"},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(csrf_resp.status_code, 403)
+
+        # View-only collaborator receives 403 JSON; unrelated outsider receives 404 JSON
+        viewer = User.objects.create_user(username="ajax_viewer", password="Password123!")
+        outsider = User.objects.create_user(username="ajax_outsider", password="Password123!")
+        TodoListShare.objects.create(
+            todo_list=self.todo_list,
+            user=viewer,
+            permission=TodoListShare.Permission.VIEW,
+        )
+
+        self.client.force_login(viewer)
+        viewer_resp = self.client.post(
+            create_url,
+            {"title": "Viewer blocked"},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(viewer_resp.status_code, 403)
+        self.assertEqual(
+            viewer_resp.json(),
+            {"error": "You have view-only access to this list."},
+        )
+
+        self.client.force_login(outsider)
+        outsider_resp = self.client.post(
+            create_url,
+            {"title": "Outsider blocked"},
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(outsider_resp.status_code, 404)
+        self.assertEqual(outsider_resp.json(), {"error": "List not found."})
 
         # Unauthenticated JSON request returns 401 JSON
         self.client.logout()
@@ -1118,6 +1175,11 @@ class AccessibilityAndThemeTests(TestCase):
         self.assertContains(detail, "data-mobile-hint=")
         self.assertContains(detail, "Space + Arrow keys")
         self.assertContains(detail, "Alt + Arrow keys")
+        self.assertContains(detail, 'id="empty-list-title"')
+        self.assertContains(detail, 'id="empty-list-body"')
+        self.assertContains(detail, 'id="delete-modal-item-count"')
+        self.assertContains(detail, 'data-can-edit="true"')
+        self.assertContains(detail, 'data-total-count="1"')
         self.assertContains(detail, 'tabindex="0"')
         self.assertContains(detail, 'aria-describedby="reorder-keyboard-hint"')
         self.assertContains(detail, 'id="reorder-keyboard-hint"')
@@ -1126,3 +1188,9 @@ class AccessibilityAndThemeTests(TestCase):
         self.assertContains(detail, 'role="alert"')
         self.assertNotContains(detail, "move-item-up-btn")
         self.assertNotContains(detail, "move-item-down-btn")
+
+        # Filtered view omits data-mobile-hint so initReorderHint preserves the filter notice
+        filtered = self.client.get(f"{reverse('list_detail', args=[self.todo_list.pk])}?filter=open")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertNotContains(filtered, "data-mobile-hint=")
+        self.assertContains(filtered, "Switch to <strong>All</strong> to drag and reorder tasks.")

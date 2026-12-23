@@ -23,6 +23,18 @@
       const label = totalCount === 1 ? "item" : "items";
       totalText.textContent = `(${totalCount} ${label})`;
     }
+    if (typeof totalCount === "number") {
+      const listEl = document.getElementById("todo-items-list");
+      if (listEl) {
+        listEl.dataset.totalCount = String(totalCount);
+      }
+      const modalCountEl = document.getElementById("delete-modal-item-count");
+      const modalLabelEl = document.getElementById("delete-modal-item-label");
+      if (modalCountEl) modalCountEl.textContent = String(totalCount);
+      if (modalLabelEl) {
+        modalLabelEl.textContent = totalCount === 1 ? "item" : "items";
+      }
+    }
     if (typeof openCount === "number" && typeof totalCount === "number") {
       const doneCount = Math.max(0, totalCount - openCount);
       const allEl = document.getElementById("filter-all-count");
@@ -636,6 +648,28 @@
     }
     if (emptyCard) {
       emptyCard.classList.toggle("d-none", hasItems);
+      if (!hasItems) {
+        const titleEl = document.getElementById("empty-list-title");
+        const bodyEl = document.getElementById("empty-list-body");
+        const statusFilter = listEl.dataset.statusFilter || "all";
+        const totalCount = Number(listEl.dataset.totalCount || "0");
+        const canEdit = listEl.dataset.canEdit === "true";
+
+        if (titleEl && bodyEl) {
+          if (statusFilter === "open" && totalCount > 0) {
+            titleEl.textContent = "No open tasks";
+            bodyEl.textContent = "Everything in this list is completed.";
+          } else if (statusFilter === "done" && totalCount > 0) {
+            titleEl.textContent = "No completed tasks yet";
+            bodyEl.textContent = "Mark a task done to see it here.";
+          } else {
+            titleEl.textContent = "This list is empty";
+            bodyEl.textContent = canEdit
+              ? "Add your first task above to get started."
+              : "No tasks have been added to this list yet.";
+          }
+        }
+      }
     }
   }
 
@@ -847,9 +881,9 @@
 
   function initReorderHint() {
     const hintEl = document.getElementById("reorder-hint");
-    if (!hintEl) return;
+    if (!hintEl || !hintEl.dataset.mobileHint) return;
 
-    const mobileHint = hintEl.dataset.mobileHint || "";
+    const mobileHint = hintEl.dataset.mobileHint;
     const desktopHint = hintEl.dataset.desktopHint || mobileHint;
 
     function updateHint(isDesktop) {

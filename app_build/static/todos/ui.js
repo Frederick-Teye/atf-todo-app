@@ -60,6 +60,7 @@
 
   function initFormSubmitSpinners() {
     document.addEventListener("submit", (event) => {
+      if (event.defaultPrevented) return;
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
       if ((form.getAttribute("method") || "get").toLowerCase() !== "post") {

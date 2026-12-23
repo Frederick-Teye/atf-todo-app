@@ -183,6 +183,8 @@
   data-reorder-url="{% url 'list_reorder' todo_list.pk %}"
   data-reorder-enabled="{% if can_reorder %}true{% else %}false{% endif %}"
   data-status-filter="{{ status_filter }}"
+  data-can-edit="{% if can_edit %}true{% else %}false{% endif %}"
+  data-total-count="{{ todo_list.total_count }}"
 >
   {% for item in items %}
     {% include "todos/_item_row.html" %}
@@ -192,18 +194,18 @@
 <div id="empty-list-card" class="card shadow-sm{% if items %} d-none{% endif %}">
   <div class="card-body text-center py-5">
     {% if status_filter == 'open' and todo_list.total_count > 0 %}
-      <h2 class="h5 mb-2">No open tasks</h2>
-      <p class="text-body-secondary mb-0">
+      <h2 id="empty-list-title" class="h5 mb-2">No open tasks</h2>
+      <p id="empty-list-body" class="text-body-secondary mb-0">
         Everything in this list is completed.
       </p>
     {% elif status_filter == 'done' and todo_list.total_count > 0 %}
-      <h2 class="h5 mb-2">No completed tasks yet</h2>
-      <p class="text-body-secondary mb-0">
+      <h2 id="empty-list-title" class="h5 mb-2">No completed tasks yet</h2>
+      <p id="empty-list-body" class="text-body-secondary mb-0">
         Mark a task done to see it here.
       </p>
     {% else %}
-      <h2 class="h5 mb-2">This list is empty</h2>
-      <p class="text-body-secondary mb-0">
+      <h2 id="empty-list-title" class="h5 mb-2">This list is empty</h2>
+      <p id="empty-list-body" class="text-body-secondary mb-0">
         {% if can_edit %}
           Add your first task above to get started.
         {% else %}
@@ -289,8 +291,8 @@
         <div class="modal-body">
           <p class="mb-0">
             Delete <strong>{{ todo_list.name }}</strong> and its
-            <strong>{{ todo_list.total_count }}</strong>
-            {% if todo_list.total_count == 1 %}item{% else %}items{% endif %}?
+            <strong id="delete-modal-item-count">{{ todo_list.total_count }}</strong>
+            <span id="delete-modal-item-label">{% if todo_list.total_count == 1 %}item{% else %}items{% endif %}</span>?
             This action cannot be undone.
           </p>
         </div>
@@ -320,5 +322,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{% static 'todos/dnd.js' %}?v=4"></script>
+  <script src="{% static 'todos/dnd.js' %}?v=5"></script>
 {% endblock %}

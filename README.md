@@ -17,6 +17,7 @@
 - **Status Filtering & Confirmed "Clear Completed":** Filter any list by **All**, **Open**, or **Done** with live counts (reordering safely disables on filtered views), plus a modal-confirmed `POST` **Clear completed** action that compacts remaining positions atomically.
 - **Multi-User List Sharing & Role Permissions:** Share lists with other registered users as **`Can edit`** or **`Can view`**, revoke access anytime, or leave a shared list—backed by strict anti-IDOR authorization (`404` for unrelated users, `403` for unauthorized collaborator mutations) and `distinct=True` SQL count annotations.
 - **Safe Destructive Actions & RESTful Semantics:** Deleting a list requires explicit CSRF-protected `POST` confirmation (Bootstrap modal + `GET`/`POST` confirmation page); deleting an item supports both no-JS `POST` forms and progressive-enhancement HTTP `DELETE` JSON requests.
+- **Zero-Reload Task Creation & Loading Feedback:** Adding, toggling, reordering, and deleting tasks update the DOM live without full page reloads, while non-idempotent form actions disable with Bootstrap spinners and `bfcache` recovery to prevent double submissions.
 - **Dark Mode & Accessibility:** Bootstrap 5.3 `data-bs-theme` with zero-flash `<head>` initialization, sun/moon (`☀️` / `🌙`) navbar toggle, OS `prefers-color-scheme` fallback, skip-to-content link, `:focus-visible` outlines, ARIA labels, and polite screen-reader announcements.
 - **Defense-in-Depth Input Sanitization:** `nh3` plain-text sanitization (`config/sanitizers.py`) strips HTML/scripts/comments/control characters while preserving legitimate characters (`&`, `<`, `>`) without double-escaping.
 
@@ -63,12 +64,12 @@ atf-todo-app/
     ├── accounts/                # Custom User(AbstractUser), auth forms/views/urls/admin/OAuth helpers/tests
     ├── todos/                   # TodoList, TodoListShare & TodoItem models, forms, views, urls, migrations, tests
     ├── templates/               # Bootstrap 5.3 templates (base, accounts/, socialaccount/, todos/)
-    └── static/todos/            # app.css, dnd.js, theme.js, favicon.svg
+    └── static/todos/            # app.css, dnd.js, theme.js, ui.js, favicon.svg
 ```
 
 ### Security & Data Integrity Design
 - **Anti-IDOR Authorization:** Centralized `_resolve_list_access()` / `_require_list_access()` helpers ensure unrelated users always receive `404` (zero resource-existence leakage), `Can view` collaborators receive `403` on mutations, and `Can edit` collaborators receive `403` on owner-only actions (rename, delete list, manage shares).
-- **CSRF & Method Safety:** `CsrfViewMiddleware` enforced on every mutation (`POST` / `DELETE`), zero `@csrf_exempt` usages, `SOCIALACCOUNT_LOGIN_ON_GET = False`, `OAUTH_PKCE_ENABLED = True`, `SOCIALACCOUNT_STORE_TOKENS = False`, and explicit `401` JSON responses on unauthenticated AJAX calls (`/reorder/`, `/toggle/`, `/delete/`).
+- **CSRF & Method Safety:** `CsrfViewMiddleware` enforced on every mutation (`POST` / `DELETE`), zero `@csrf_exempt` usages, `SOCIALACCOUNT_LOGIN_ON_GET = False`, `OAUTH_PKCE_ENABLED = True`, `SOCIALACCOUNT_STORE_TOKENS = False`, and explicit `401` JSON responses on unauthenticated AJAX calls (`/items/create/`, `/reorder/`, `/toggle/`, `/delete/`).
 - **Fail-Closed Production Config:** `DJANGO_DEBUG` defaults to `False`; missing `DJANGO_SECRET_KEY` raises `ImproperlyConfigured`; Secure/HttpOnly cookies and proxy HTTPS headers are enabled automatically in production.
 
 ---
@@ -109,7 +110,7 @@ python app_build/manage.py runserver
 
 Open `http://127.0.0.1:8000/`.
 
-### 4. Run the Automated Test Suite (43 Tests)
+### 4. Run the Automated Test Suite (44 Tests)
 ```bash
 python app_build/manage.py test accounts todos -v 2
 ```
