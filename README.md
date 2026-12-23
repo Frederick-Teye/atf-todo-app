@@ -2,7 +2,7 @@
 
 **Live Demo:** [https://frederickteye.pythonanywhere.com/](https://frederickteye.pythonanywhere.com/)
 
-**PulseNote** is a fast, accessible, security-hardened multi-user To-Do application built with **Django 5**, **SQLite**, **Bootstrap 5.3**, **WhiteNoise**, **`django-allauth`** (Google & GitHub OAuth2), **`nh3`**, and a zero-dependency **unified desktop, touch, and keyboard drag-and-drop** engine.
+**PulseNote Todo App** is a fast, accessible, security-hardened multi-user To-Do application built with **Django 5**, **SQLite**, **Bootstrap 5.3**, **WhiteNoise**, **`django-allauth`** (Google & GitHub OAuth2), **`nh3`**, and a zero-dependency **unified desktop, touch, and keyboard drag-and-drop** engine.
 
 ---
 
