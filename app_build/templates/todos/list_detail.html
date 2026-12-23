@@ -148,15 +148,24 @@
 </p>
 
 {% if items %}
-  <p class="text-body-secondary small mb-2">
-    {% if can_reorder %}
+  {% if can_reorder %}
+    <p
+      id="reorder-hint"
+      class="text-body-secondary small mb-2"
+      data-mobile-hint="Drag any task up or down to reprioritize. Reordering never marks tasks complete."
+      data-desktop-hint="Drag any task up or down — or press Tab to focus a task and use Space + Arrow keys (Space/Enter to drop, Esc to cancel) or Alt + Arrow keys — to reprioritize. Reordering never marks tasks complete."
+    >
       Drag any task up or down to reprioritize. Reordering never marks tasks complete.
-    {% elif not can_edit %}
+    </p>
+  {% elif not can_edit %}
+    <p class="text-body-secondary small mb-2">
       You have view-only access to this shared list.
-    {% else %}
+    </p>
+  {% else %}
+    <p class="text-body-secondary small mb-2">
       Switch to <strong>All</strong> to drag and reorder tasks.
-    {% endif %}
-  </p>
+    </p>
+  {% endif %}
 
   <ul
     id="todo-items-list"
@@ -376,5 +385,5 @@
 {% endblock %}
 
 {% block extra_js %}
-  <script src="{% static 'todos/dnd.js' %}?v=2"></script>
+  <script src="{% static 'todos/dnd.js' %}?v=3"></script>
 {% endblock %}

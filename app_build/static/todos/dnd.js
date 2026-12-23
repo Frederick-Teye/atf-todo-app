@@ -677,7 +677,28 @@
     });
   }
 
+  function initReorderHint() {
+    const hintEl = document.getElementById("reorder-hint");
+    if (!hintEl) return;
+
+    const mobileHint = hintEl.dataset.mobileHint || "";
+    const desktopHint = hintEl.dataset.desktopHint || mobileHint;
+
+    function updateHint(isDesktop) {
+      hintEl.textContent = isDesktop ? desktopHint : mobileHint;
+    }
+
+    if (window.matchMedia) {
+      const desktopQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
+      updateHint(desktopQuery.matches);
+      desktopQuery.addEventListener("change", (event) => {
+        updateHint(event.matches);
+      });
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initReorderHint();
     initDragAndDrop();
     initCompletionToggles();
     initItemDeletes();

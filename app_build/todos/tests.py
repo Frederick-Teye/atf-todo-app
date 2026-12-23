@@ -1069,6 +1069,10 @@ class AccessibilityAndThemeTests(TestCase):
     def test_keyboard_reordering_attributes_and_live_regions_present(self):
         detail = self.client.get(reverse("list_detail", args=[self.todo_list.pk]))
         self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'id="reorder-hint"')
+        self.assertContains(detail, "data-mobile-hint=")
+        self.assertContains(detail, "Space + Arrow keys")
+        self.assertContains(detail, "Alt + Arrow keys")
         self.assertContains(detail, 'tabindex="0"')
         self.assertContains(detail, 'aria-describedby="reorder-keyboard-hint"')
         self.assertContains(detail, 'id="reorder-keyboard-hint"')
